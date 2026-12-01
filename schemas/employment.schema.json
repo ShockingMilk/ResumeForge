@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shockingmilk.github.io/resumeforge/schemas/employment.schema.json",
+  "title": "ResumeForge Employment Record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "record_id",
+    "employer",
+    "job_title",
+    "start_date",
+    "current"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "record_id": {
+      "type": "string",
+      "pattern": "^EMP-[A-Z0-9-]+$"
+    },
+    "employer": {
+      "type": "string",
+      "minLength": 1
+    },
+    "job_title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "location": {
+      "type": "string"
+    },
+    "start_date": {
+      "type": "string",
+      "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+    },
+    "end_date": {
+      "type": ["string", "null"],
+      "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+    },
+    "current": {
+      "type": "boolean"
+    },
+    "hours_per_week": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 168
+    },
+    "description": {
+      "type": "string"
+    },
+    "responsibilities": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "accomplishment_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^ACH-[A-Z0-9-]+$"
+      },
+      "uniqueItems": true
+    },
+    "verification_status": {
+      "type": "string",
+      "enum": [
+        "unverified",
+        "user_confirmed",
+        "evidence_supported"
+      ]
+    },
+    "privacy": {
+      "type": "string",
+      "enum": [
+        "private",
+        "shareable",
+        "restricted"
+      ]
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "current": { "const": true }
+        },
+        "required": ["current"]
+      },
+      "then": {
+        "properties": {
+          "end_date": { "type": "null" }
+        }
+      }
+    }
+  ]
+}

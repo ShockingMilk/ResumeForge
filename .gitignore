@@ -1,0 +1,80 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+ENV/
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# Tool caches
+.ruff_cache/
+.mypy_cache/
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.yaml
+secrets.yml
+
+# Local application settings
+*.local.yaml
+*.local.yml
+*.private.yaml
+*.private.yml
+
+# Personal profile data
+/data/personal/*
+!/data/personal/.gitkeep
+
+# Employment records
+/data/career/employment/*
+!/data/career/employment/.gitkeep
+
+# Achievement records
+/data/career/achievements/*
+!/data/career/achievements/.gitkeep
+
+# Evidence files and indexes
+/data/evidence/*
+!/data/evidence/.gitkeep
+
+# Incoming job postings
+/job-postings/incoming/*
+!/job-postings/incoming/.gitkeep
+
+# Analyzed job postings
+/job-postings/analyzed/
+
+# Application history
+/applications/
+
+# Generated output
+/output/*
+!/output/.gitkeep
+
+# Temporary exports
+*.tmp
+*.bak
+*.swp
+*.log

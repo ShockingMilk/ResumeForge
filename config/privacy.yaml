@@ -1,0 +1,32 @@
+privacy:
+  default_repository_visibility: private
+
+  personal_information:
+    git_tracking: false
+    external_processing: false
+    require_explicit_consent: true
+
+  career_records:
+    git_tracking: false
+    external_processing: false
+
+  evidence:
+    git_tracking: false
+    external_processing: false
+
+  job_applications:
+    git_tracking: false
+    external_processing: false
+
+  generated_resumes:
+    git_tracking: false
+    external_processing: false
+
+  ai:
+    enabled_by_default: false
+    external_providers_allowed: false
+    require_approval_before_applying_changes: true
+
+  audit:
+    retain_generation_manifests: true
+    retain_source_identifiers: true

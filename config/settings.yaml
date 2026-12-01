@@ -1,0 +1,31 @@
+application:
+  name: ResumeForge
+  version: "0.1.0"
+
+defaults:
+  output_format: markdown
+  language: en-US
+  date_format: "%Y-%m"
+  timezone: local
+
+directories:
+  personal: data/personal
+  career: data/career
+  evidence: data/evidence
+  incoming_jobs: job-postings/incoming
+  output: output
+  applications: applications
+
+validation:
+  strict: true
+  check_unknown_fields: true
+
+generation:
+  preserve_source_records: true
+  require_approval: true
+  allow_unverified_claims: false
+
+ai:
+  enabled: false
+  require_explicit_consent: true
+  allow_master_record_changes: false

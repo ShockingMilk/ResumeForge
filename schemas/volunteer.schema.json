@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ResumeForge Volunteer Experience Record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "record_id", "organization", "role", "verification_status", "privacy"],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0" },
+    "record_id": { "type": "string", "pattern": "^VOL-[A-Z0-9-]+$" },
+    "organization": { "type": "string", "minLength": 1 },
+    "role": { "type": "string", "minLength": 1 },
+    "start_date": { "type": ["string", "null"], "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" },
+    "end_date": { "type": ["string", "null"], "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" },
+    "hours_per_week": { "type": ["number", "null"], "minimum": 0, "maximum": 168 },
+    "description": { "type": "string" },
+    "responsibilities": { "type": "array", "items": { "type": "string" } },
+    "accomplishment_ids": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^ACH-[A-Z0-9-]+$" },
+      "uniqueItems": true
+    },
+    "verification_status": {
+      "type": "string",
+      "enum": ["unverified", "user_confirmed", "evidence_supported"]
+    },
+    "privacy": { "type": "string", "enum": ["private", "shareable", "restricted"] },
+    "notes": { "type": "string" }
+  }
+}

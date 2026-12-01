@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from resumeforge.initialization import initialize_workspace
 from resumeforge.validation import validate_document, validate_workspace
 
 
@@ -78,3 +79,83 @@ def test_workspace_reports_missing_profile(tmp_path: Path) -> None:
     issues = validate_workspace(tmp_path)
 
     assert any("missing" in issue.message.lower() for issue in issues)
+
+
+def test_initialized_workspace_validates(tmp_path: Path) -> None:
+    project_root = Path(__file__).resolve().parents[1]
+
+    import shutil
+
+    shutil.copytree(project_root / "schemas", tmp_path / "schemas")
+    initialize_workspace(tmp_path)
+
+    assert validate_workspace(tmp_path) == []
+
+
+def test_workspace_detects_unknown_reference(tmp_path: Path) -> None:
+    import shutil
+
+    project_root = Path(__file__).resolve().parents[1]
+    shutil.copytree(project_root / "schemas", tmp_path / "schemas")
+    initialize_workspace(tmp_path)
+
+    employment_directory = tmp_path / "data/career/employment"
+    employment_directory.mkdir(parents=True, exist_ok=True)
+
+    (employment_directory / "emp-001.yaml").write_text(
+        """
+schema_version: "1.0"
+record_id: EMP-001
+employer: Example Organization
+job_title: Systems Administrator
+start_date: "2020-01"
+end_date: null
+current: true
+hours_per_week: 40
+description: ""
+responsibilities: []
+accomplishment_ids:
+  - ACH-999
+verification_status: user_confirmed
+privacy: private
+notes: ""
+""",
+        encoding="utf-8",
+    )
+
+    issues = validate_workspace(tmp_path)
+
+    assert any("ACH-999" in issue.message for issue in issues)
+
+
+def test_workspace_detects_reversed_dates(tmp_path: Path) -> None:
+    import shutil
+
+    project_root = Path(__file__).resolve().parents[1]
+    shutil.copytree(project_root / "schemas", tmp_path / "schemas")
+    initialize_workspace(tmp_path)
+
+    education_directory = tmp_path / "data/career/education"
+    education_directory.mkdir(parents=True, exist_ok=True)
+
+    (education_directory / "edu-001.yaml").write_text(
+        """
+schema_version: "1.0"
+record_id: EDU-001
+institution: Example University
+credential: Associate Degree
+field_of_study: Information Technology
+start_date: "2022-01"
+end_date: "2020-01"
+completion_status: completed
+description: ""
+verification_status: user_confirmed
+privacy: private
+notes: ""
+""",
+        encoding="utf-8",
+    )
+
+    issues = validate_workspace(tmp_path)
+
+    assert any("earlier than start_date" in issue.message for issue in issues)

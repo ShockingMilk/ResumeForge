@@ -8,10 +8,21 @@ def test_initialize_creates_workspace(tmp_path: Path) -> None:
 
     assert created
     assert (tmp_path / "data/personal/profile.yaml").exists()
-    assert (tmp_path / "data/career/employment").is_dir()
-    assert (tmp_path / "data/career/achievements").is_dir()
-    assert (tmp_path / "data/evidence").is_dir()
-    assert (tmp_path / "applications").is_dir()
+
+    expected_directories = [
+        "data/career/employment",
+        "data/career/achievements",
+        "data/career/education",
+        "data/career/certifications",
+        "data/career/skills",
+        "data/career/projects",
+        "data/career/volunteer",
+        "data/evidence",
+        "applications",
+    ]
+
+    for directory in expected_directories:
+        assert (tmp_path / directory).is_dir()
 
 
 def test_initialize_does_not_overwrite_profile(tmp_path: Path) -> None:

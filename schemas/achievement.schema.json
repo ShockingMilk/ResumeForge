@@ -1,83 +1,33 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://shockingmilk.github.io/resumeforge/schemas/achievement.schema.json",
   "title": "ResumeForge Achievement Record",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "schema_version",
-    "record_id",
-    "title",
-    "summary",
-    "verification_status",
-    "privacy"
-  ],
+  "required": ["schema_version", "record_id", "title", "summary", "verification_status", "privacy"],
   "properties": {
-    "schema_version": {
-      "type": "string",
-      "const": "1.0"
-    },
-    "record_id": {
-      "type": "string",
-      "pattern": "^ACH-[A-Z0-9-]+$"
-    },
-    "title": {
-      "type": "string",
-      "minLength": 1
-    },
-    "summary": {
-      "type": "string",
-      "minLength": 1
-    },
-    "start_date": {
-      "type": ["string", "null"],
-      "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
-    },
-    "end_date": {
-      "type": ["string", "null"],
-      "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
-    },
+    "schema_version": { "type": "string", "const": "1.0" },
+    "record_id": { "type": "string", "pattern": "^ACH-[A-Z0-9-]+$" },
+    "title": { "type": "string", "minLength": 1 },
+    "summary": { "type": "string", "minLength": 1 },
+    "start_date": { "type": ["string", "null"], "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" },
+    "end_date": { "type": ["string", "null"], "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" },
     "related_employment_id": {
       "type": ["string", "null"],
       "pattern": "^EMP-[A-Z0-9-]+$"
     },
-    "skills": {
-      "type": "array",
-      "items": { "type": "string" },
-      "uniqueItems": true
-    },
-    "technologies": {
-      "type": "array",
-      "items": { "type": "string" },
-      "uniqueItems": true
-    },
-    "outcomes": {
-      "type": "array",
-      "items": { "type": "string" }
-    },
+    "skills": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+    "technologies": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+    "outcomes": { "type": "array", "items": { "type": "string" } },
     "evidence_ids": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": { "type": "string", "pattern": "^EVD-[A-Z0-9-]+$" },
       "uniqueItems": true
     },
     "verification_status": {
       "type": "string",
-      "enum": [
-        "unverified",
-        "user_confirmed",
-        "evidence_supported"
-      ]
+      "enum": ["unverified", "user_confirmed", "evidence_supported"]
     },
-    "privacy": {
-      "type": "string",
-      "enum": [
-        "private",
-        "shareable",
-        "restricted"
-      ]
-    },
-    "notes": {
-      "type": "string"
-    }
+    "privacy": { "type": "string", "enum": ["private", "shareable", "restricted"] },
+    "notes": { "type": "string" }
   }
 }

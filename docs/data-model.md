@@ -2,13 +2,13 @@
 
 ## Design principles
 
-ResumeForge stores career facts separately from the wording used in an individual resume.
+ResumeForge stores career facts separately from resume wording.
 
-Every major record receives a stable identifier. These identifiers allow future matching reports and application manifests to refer to specific source records.
+Each major record receives a stable identifier. Applications and future matching reports can reference these identifiers without copying the original career record.
 
 ## Personal profile
 
-The profile stores general information such as:
+The personal profile stores:
 
 - Display name.
 - Contact information.
@@ -18,96 +18,186 @@ The profile stores general information such as:
 
 The profile is not intended to contain an entire career history.
 
-## Employment records
+## Employment
 
-Each employment record represents one position or engagement.
+Employment records represent positions or engagements.
 
-Example identifier:
-
-`EMP-001`
-
-Employment records should capture:
+They include:
 
 - Employer.
 - Job title.
 - Location.
 - Start and end dates.
 - Current employment status.
-- Hours per week, where relevant.
+- Hours per week.
 - Responsibilities.
-- Related accomplishment identifiers.
+- Related achievement identifiers.
 - Verification status.
 - Privacy classification.
 
-Dates use the `YYYY-MM` format.
+Example ID: `EMP-001`.
 
-## Achievement records
+## Achievements
 
-Each achievement represents a specific accomplishment, contribution, improvement, or result.
+Achievement records represent specific accomplishments, contributions, improvements, or results.
 
-Example identifier:
-
-`ACH-001`
-
-Achievement records may include:
+They include:
 
 - Title.
 - Summary.
 - Date or date range.
-- Related employment record.
+- Related employment.
 - Skills.
 - Technologies.
 - Outcomes.
-- Evidence identifiers.
+- Evidence references.
 - Verification status.
 - Privacy classification.
 
-The same achievement may eventually have multiple approved descriptions for different audiences. Those descriptions must remain factually equivalent and reference the same underlying achievement.
+Example ID: `ACH-001`.
+
+Different resume descriptions may eventually reference the same underlying achievement. They must remain factually equivalent.
+
+## Education
+
+Education records represent formal or informal educational experience.
+
+They may include:
+
+- Institution.
+- Credential.
+- Field of study.
+- Dates.
+- Completion status.
+- Description.
+
+Example ID: `EDU-001`.
+
+## Certifications
+
+Certification records include:
+
+- Certification name.
+- Issuer.
+- Issue date.
+- Expiration date.
+- Credential identifier.
+- Credential URL.
+- Status.
+
+Example ID: `CERT-001`.
+
+An expired certification must not be represented as currently active.
+
+## Skills
+
+Skills are independent records rather than merely words copied from an individual resume.
+
+They may include:
+
+- Skill name.
+- Category.
+- Self-assessed proficiency.
+- Years of experience.
+- Last-used date.
+- Supporting evidence.
+
+Example ID: `SKL-001`.
+
+Proficiency levels are descriptive user-entered information, not automatically assessed by ResumeForge.
+
+## Projects
+
+Projects can represent:
+
+- Professional projects.
+- Personal projects.
+- Open-source contributions.
+- Technical implementations.
+- Research and development.
+
+They may reference related employment, skills, technologies, outcomes, and evidence.
+
+Example ID: `PRJ-001`.
+
+## Volunteer experience
+
+Volunteer records capture community service, leadership, and unpaid professional experience.
+
+They may include:
+
+- Organization.
+- Role.
+- Dates.
+- Hours per week.
+- Responsibilities.
+- Related achievements.
+
+Example ID: `VOL-001`.
+
+## Evidence
+
+Evidence records describe supporting documents or references.
+
+Examples:
+
+- Performance reviews.
+- Certificates.
+- Project documentation.
+- Public project links.
+- Redacted work samples.
+
+Example ID: `EVD-001`.
+
+Evidence files themselves remain in private local storage. Evidence metadata references records by ID.
 
 ## Verification states
 
 | State | Meaning |
 | --- | --- |
-| `unverified` | The record has not been reviewed or confirmed. |
-| `user_confirmed` | The user has reviewed and confirmed the information. |
-| `evidence_supported` | Supporting evidence has been associated with the record. |
+| `unverified` | Not yet reviewed or confirmed |
+| `user_confirmed` | Reviewed and confirmed by the user |
+| `evidence_supported` | Supporting evidence is associated with the record |
 
-An unverified record is not automatically false. It simply requires review.
+An unverified record is not automatically false.
 
 ## Privacy classifications
 
 | Classification | Meaning |
 | --- | --- |
-| `private` | Personal information that should not be shared without review. |
-| `shareable` | Information approved for appropriate professional use. |
-| `restricted` | Information that may contain confidential or sensitive details. |
+| `private` | Personal information not approved for sharing |
+| `shareable` | Information approved for appropriate professional use |
+| `restricted` | Information that may contain confidential or sensitive details |
 
-## Evidence
+## Dates
 
-Evidence is stored separately from career records.
+Dates use `YYYY-MM` format.
 
-Examples include:
+Unknown optional dates use `null`. ResumeForge must not invent dates to fill missing information.
 
-- Performance reviews.
-- Project documentation.
-- Training certificates.
-- Public project links.
-- Redacted work samples.
-- Personal notes supporting a claim.
+## Relationships
 
-The system should reference evidence by identifier rather than copying confidential documents into generated resumes.
+Records reference other records through stable identifiers.
 
-## Future expansion
+Examples:
 
-Planned record types include:
+- Employment can reference achievements.
+- Achievements can reference employment and evidence.
+- Projects can reference employment and evidence.
+- Skills can reference evidence.
+- Evidence can reference supported records.
 
-- Education.
-- Certifications.
-- Skills.
-- Projects.
-- Volunteer experience.
-- Leadership.
+Workspace validation checks that referenced IDs exist.
+
+## Future record types
+
+Additional records may include:
+
 - Awards.
 - Publications.
+- Professional memberships.
+- Training.
+- Languages.
+- Leadership appointments.
 
-Each new record type should have a documented schema and validation tests.
+New types should have documented schemas and automated tests.

@@ -28,12 +28,39 @@ Rather than maintaining multiple disconnected resumes, ResumeForge separates the
 6. **Modularity.** Output profiles, parsers, matching logic, and exporters can evolve independently.
 7. **Offline capability.** Core operations should remain usable without external services.
 
+## Current capabilities
+
+- Local workspace initialization.
+- Structured YAML career records.
+- Guided interactive record creation.
+- Automatic stable record identifiers.
+- Record listing and inspection.
+- JSON Schema validation.
+- Duplicate ID detection.
+- Date consistency checks.
+- Cross-record reference validation.
+- Git privacy exclusions.
+- Automated tests and GitHub Actions CI.
+
+## Career record types
+
+| Record | Identifier prefix |
+| --- | --- |
+| Employment | EMP |
+| Achievements | ACH |
+| Education | EDU |
+| Certifications | CERT |
+| Skills | SKL |
+| Projects | PRJ |
+| Volunteer experience | VOL |
+| Evidence | EVD |
+
 ## Planned capabilities
 
-| Capability | Planned stage |
+| Capability | Stage |
 | --- | --- |
 | Repository foundation and validation | Phase 1 |
-| Structured career portfolio | Phase 2 |
+| Master career database | Phase 2 |
 | Job posting import and analysis | Phase 3 |
 | Evidence-based matching | Phase 4 |
 | Resume generation | Phase 5 |
@@ -46,6 +73,7 @@ Rather than maintaining multiple disconnected resumes, ResumeForge separates the
 - YAML for human-editable records
 - JSON Schema for validation
 - pytest for automated testing
+- Ruff for code quality
 - GitHub Actions for CI
 - Local filesystem storage
 
@@ -53,13 +81,7 @@ AI is optional and is not required for core functionality.
 
 ## Getting started
 
-Install ResumeForge in a virtual environment:
-
-```bash
-python -m venv .venv
-```
-
-Activate it, then install the development dependencies:
+Install development dependencies:
 
 ```bash
 python -m pip install -e ".[dev]"
@@ -71,27 +93,36 @@ Initialize your workspace:
 resumeforge init
 ```
 
-Validate it:
+Add career records:
+
+```bash
+resumeforge add employment
+resumeforge add achievement
+resumeforge add education
+```
+
+Browse records:
+
+```bash
+resumeforge list
+resumeforge show EMP-001
+```
+
+Validate the workspace:
 
 ```bash
 resumeforge validate
 ```
 
-You can also run the application through Python:
-
-```bash
-python -m resumeforge --help
-```
-
-See [Getting Started](docs/getting-started.md) for detailed instructions.
+See [Getting Started](docs/getting-started.md) and the [Career Database Guide](docs/career-database.md).
 
 ## Privacy
 
 The public repository is a reusable template, not a place to store personal career information.
 
-Use GitHub's **Use this template** feature to create your own repository. Choose **Private** visibility for your personal career portfolio.
+Use GitHub's **Use this template** feature to create your own private career repository.
 
-The project excludes personal records, evidence, job applications, and generated resumes from Git tracking by default.
+Personal records, evidence, job postings, applications, and generated resumes are excluded from Git tracking by default.
 
 Read [Privacy and Security](docs/privacy-and-security.md) before entering personal information.
 
@@ -99,6 +130,7 @@ Read [Privacy and Security](docs/privacy-and-security.md) before entering person
 
 - [Architecture](docs/architecture.md)
 - [Data Model](docs/data-model.md)
+- [Career Database Guide](docs/career-database.md)
 - [Getting Started](docs/getting-started.md)
 - [Development Guide](docs/development.md)
 - [Privacy and Security](docs/privacy-and-security.md)
@@ -114,6 +146,6 @@ See [LICENSE](LICENSE) and [LICENSE-DOCS.md](LICENSE-DOCS.md).
 
 ## Project status
 
-ResumeForge is in its initial foundation stage. Interfaces and data structures may change as the project develops.
+ResumeForge is in active early development.
 
-The initial release is focused on local initialization, structured records, and validation. Job analysis and resume generation are planned for later phases.
+The foundation and initial career database are implemented. Job posting analysis, matching, and resume generation are planned for subsequent phases.

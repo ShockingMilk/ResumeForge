@@ -1,16 +1,16 @@
 # Getting Started
 
-## 1. Requirements
+## Requirements
 
 - Python 3.11 or later
 - Git
-- A local copy of the ResumeForge repository
+- A local ResumeForge workspace
 
-No internet connection is required after the project dependencies have been installed.
+No AI provider or cloud service is required.
 
-## 2. Create a virtual environment
+## Installation
 
-From the project directory:
+Create a virtual environment:
 
 ```bash
 python -m venv .venv
@@ -36,89 +36,101 @@ Linux and macOS:
 source .venv/bin/activate
 ```
 
-## 3. Install ResumeForge
-
-For normal use:
-
-```bash
-python -m pip install -e .
-```
-
-For development and testing:
+Install ResumeForge:
 
 ```bash
 python -m pip install -e ".[dev]"
 ```
 
-## 4. Initialize your workspace
-
-Run:
+## Initialize the workspace
 
 ```bash
 resumeforge init
 ```
 
-This creates the local data directories and an initial profile.
+Initialization creates the local directory structure and an initial personal profile.
 
 Existing files are not overwritten.
 
-## 5. Validate the workspace
-
-Run:
+## Validate the workspace
 
 ```bash
 resumeforge validate
 ```
 
-A successful validation means the supported YAML records meet their JSON Schema requirements.
+The validator checks the profile, career records, and references between records.
 
-## 6. Entering personal information
+## Add career information
 
-Your profile is located at:
-
-```text
-data/personal/profile.yaml
-```
-
-Employment records will be stored in:
-
-```text
-data/career/employment/
-```
-
-Achievement records will be stored in:
-
-```text
-data/career/achievements/
-```
-
-Evidence will be stored locally in:
-
-```text
-data/evidence/
-```
-
-These locations are excluded from Git tracking by default.
-
-## 7. Important privacy step
-
-Before entering real personal information:
-
-1. Create a private repository for your personal ResumeForge workspace.
-2. Confirm the repository visibility is Private.
-3. Review `.gitignore`.
-4. Confirm personal directories are not tracked.
-5. Keep original evidence documents in the local evidence directory.
-
-Do not assume that making a repository private removes information already exposed in a public Git history.
-
-## 8. Current command reference
+Use the interactive commands:
 
 ```bash
-resumeforge --help
-resumeforge --version
-resumeforge init
-resumeforge validate
+resumeforge add employment
+resumeforge add achievement
+resumeforge add education
+resumeforge add certification
+resumeforge add skill
+resumeforge add project
+resumeforge add volunteer
+resumeforge add evidence
 ```
 
-Additional commands will be introduced as the project develops.
+ResumeForge assigns a stable identifier to each new record.
+
+## Browse your records
+
+List all records:
+
+```bash
+resumeforge list
+```
+
+Filter by category:
+
+```bash
+resumeforge list employment
+```
+
+View one record:
+
+```bash
+resumeforge show EMP-001
+```
+
+## Local data locations
+
+| Information | Location |
+| --- | --- |
+| Personal profile | `data/personal/` |
+| Employment | `data/career/employment/` |
+| Achievements | `data/career/achievements/` |
+| Education | `data/career/education/` |
+| Certifications | `data/career/certifications/` |
+| Skills | `data/career/skills/` |
+| Projects | `data/career/projects/` |
+| Volunteer experience | `data/career/volunteer/` |
+| Evidence | `data/evidence/` |
+
+## Privacy
+
+The personal career repository should be private.
+
+Career information, evidence, job postings, applications, and generated resumes are excluded from Git tracking by default.
+
+Review `.gitignore` and Git's tracked-file list before entering personal information.
+
+```bash
+git ls-files data/
+```
+
+If personal information has already been committed, `.gitignore` does not remove it from history.
+
+See [Privacy and Security](privacy-and-security.md).
+
+## More information
+
+- [Career Database Guide](career-database.md)
+- [Data Model](data-model.md)
+- [Architecture](architecture.md)
+- [Development Guide](development.md)
+- [Privacy and Security](privacy-and-security.md)

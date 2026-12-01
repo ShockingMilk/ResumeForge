@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ResumeForge Certification Record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "record_id", "name", "issuer", "verification_status", "privacy"],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0" },
+    "record_id": { "type": "string", "pattern": "^CERT-[A-Z0-9-]+$" },
+    "name": { "type": "string", "minLength": 1 },
+    "issuer": { "type": "string", "minLength": 1 },
+    "issue_date": { "type": ["string", "null"], "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" },
+    "expiration_date": { "type": ["string", "null"], "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" },
+    "credential_id": { "type": "string" },
+    "credential_url": { "type": "string" },
+    "status": {
+      "type": "string",
+      "enum": ["active", "expired", "in_progress", "revoked"]
+    },
+    "verification_status": {
+      "type": "string",
+      "enum": ["unverified", "user_confirmed", "evidence_supported"]
+    },
+    "privacy": { "type": "string", "enum": ["private", "shareable", "restricted"] },
+    "notes": { "type": "string" }
+  }
+}

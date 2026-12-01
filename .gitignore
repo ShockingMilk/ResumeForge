@@ -1,80 +1,257 @@
+# ============================================================
+# ResumeForge - Git Ignore Rules
+# ============================================================
+#
+# IMPORTANT:
+# This repository is intended to be a public template.
+# Personal career information must remain in a private
+# repository and must never be committed to the public template.
+#
+# These rules prevent future accidental tracking.
+# They do NOT remove files already committed to Git history.
+#
+# ============================================================
 # Python
+# ============================================================
+
 __pycache__/
 *.py[cod]
 *$py.class
-*.egg-info/
-.eggs/
-dist/
+
+*.so
+.Python
 build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# ============================================================
+# Virtual environments
+# ============================================================
+
 .venv/
 venv/
 ENV/
+env/
+env.bak/
+venv.bak/
 
-# Testing and coverage
+# ============================================================
+# Python tooling
+# ============================================================
+
 .pytest_cache/
 .coverage
 .coverage.*
 htmlcov/
 .tox/
 .nox/
-
-# Tool caches
-.ruff_cache/
 .mypy_cache/
+.dmypy.json
+.pyre/
+.ruff_cache/
+.hypothesis/
 
-# Editors and operating systems
-.vscode/
+# ============================================================
+# IDEs and editors
+# ============================================================
+
 .idea/
-.DS_Store
-Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.example.json
 
-# Environment and secrets
+*.sublime-workspace
+*.sublime-project
+
+# ============================================================
+# Operating system files
+# ============================================================
+
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# ============================================================
+# Environment variables and secrets
+# ============================================================
+
 .env
 .env.*
 !.env.example
+
 *.pem
 *.key
-secrets.yaml
-secrets.yml
+*.p12
+*.pfx
+*.crt
+*.cer
 
-# Local application settings
-*.local.yaml
-*.local.yml
-*.private.yaml
-*.private.yml
+secrets/
+private/
+credentials/
+tokens/
 
-# Personal profile data
-/data/personal/*
+# ============================================================
+# Personal profile and contact information
+# ============================================================
+
+# Personal profile
+/data/personal/**
+!/data/personal/
 !/data/personal/.gitkeep
 
-# Employment records
-/data/career/employment/*
-!/data/career/employment/.gitkeep
+# ============================================================
+# Personal career database
+# ============================================================
 
-# Achievement records
-/data/career/achievements/*
-!/data/career/achievements/.gitkeep
+# Protect all career records.
+# Directory placeholders may be committed to preserve structure.
 
-# Evidence files and indexes
-/data/evidence/*
+/data/career/**
+!/data/career/
+
+# Allow category directories
+!/data/career/*/
+
+# Allow directory placeholders
+!/data/career/*/.gitkeep
+
+# ============================================================
+# Evidence and supporting documents
+# ============================================================
+
+# Evidence metadata and private supporting material
+/data/evidence/**
+!/data/evidence/
 !/data/evidence/.gitkeep
 
-# Incoming job postings
-/job-postings/incoming/*
+# Common supporting document formats
+*.doc
+*.docx
+*.pdf
+*.odt
+*.rtf
+*.xls
+*.xlsx
+*.ods
+*.ppt
+*.pptx
+*.odf
+
+# Explicitly allow synthetic examples and test fixtures
+!tests/fixtures/**/*.pdf
+!tests/fixtures/**/*.docx
+!tests/fixtures/**/*.txt
+!tests/fixtures/**/*.md
+
+# ============================================================
+# Job postings
+# ============================================================
+
+# Incoming and analyzed job postings may contain private
+# application information.
+
+/job-postings/incoming/**
+!/job-postings/incoming/
 !/job-postings/incoming/.gitkeep
 
-# Analyzed job postings
-/job-postings/analyzed/
+/job-postings/analyzed/**
+!/job-postings/analyzed/
+!/job-postings/analyzed/.gitkeep
 
-# Application history
-/applications/
+# ============================================================
+# Applications and generated resumes
+# ============================================================
 
-# Generated output
-/output/*
+/applications/**
+!/applications/
+!/applications/.gitkeep
+
+/output/**
+!/output/
 !/output/.gitkeep
 
-# Temporary exports
+# Generated resume files
+*resume*.pdf
+*resume*.docx
+*resume*.doc
+
+# ============================================================
+# Application configuration
+# ============================================================
+
+# Personal configuration overrides
+config/local.yaml
+config/local.yml
+config/private.yaml
+config/private.yml
+
+# Personal output profiles
+profiles/local/
+profiles/private/
+
+# ============================================================
+# Logs and temporary files
+# ============================================================
+
+*.log
+logs/
+tmp/
+temp/
 *.tmp
 *.bak
 *.swp
-*.log
+*.swo
+*~
+
+# ============================================================
+# Database files
+# ============================================================
+
+*.db
+*.sqlite
+*.sqlite3
+
+# ============================================================
+# Backup and archive files
+# ============================================================
+
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+*.rar
+
+# ============================================================
+# Generated documentation and reports
+# ============================================================
+
+site/
+public/
+reports/generated/
+
+# ============================================================
+# ResumeForge local state
+# ============================================================
+
+.resumeforge/
+.resumeforge-cache/
+resumeforge.local.yaml
+resumeforge.local.yml

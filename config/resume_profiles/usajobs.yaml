@@ -1,0 +1,24 @@
+profile_id: usajobs
+name: USAJobs / Federal
+version: "1.0"
+description: >-
+  Federal-oriented organization emphasizing detailed professional
+  experience, qualifications, education, and supporting experience.
+section_order:
+  - professional_summary
+  - professional_experience
+  - education
+  - certifications
+  - skills
+  - projects
+  - selected_achievements
+  - volunteer_experience
+enabled_sections:
+  - professional_summary
+  - professional_experience
+  - education
+  - certifications
+  - skills
+  - projects
+  - selected_achievements
+  - volunteer_experience

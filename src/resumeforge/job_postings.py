@@ -189,9 +189,7 @@ def _slugify(value: str) -> str:
 
 
 def _generate_job_id(title: str, source_text: str) -> str:
-    digest = hashlib.sha256(
-        source_text.encode("utf-8")
-    ).hexdigest()[:8]
+    digest = hashlib.sha256(source_text.encode("utf-8")).hexdigest()[:8]
 
     return f"{_slugify(title)[:40]}-{digest}"
 
@@ -208,15 +206,11 @@ def _extract_document_text(path: Path) -> str:
             from pypdf import PdfReader
         except ImportError as exc:
             raise JobPostingError(
-                "PDF support is not installed. Install the "
-                "'documents' optional dependencies."
+                "PDF support is not installed. Install the 'documents' optional dependencies."
             ) from exc
 
         reader = PdfReader(str(path))
-        pages = [
-            page.extract_text() or ""
-            for page in reader.pages
-        ]
+        pages = [page.extract_text() or "" for page in reader.pages]
 
         return "\n\n".join(pages)
 
@@ -225,28 +219,19 @@ def _extract_document_text(path: Path) -> str:
             from docx import Document
         except ImportError as exc:
             raise JobPostingError(
-                "DOCX support is not installed. Install the "
-                "'documents' optional dependencies."
+                "DOCX support is not installed. Install the 'documents' optional dependencies."
             ) from exc
 
         document = Document(path)
-        paragraphs = [
-            paragraph.text
-            for paragraph in document.paragraphs
-            if paragraph.text.strip()
-        ]
+        paragraphs = [paragraph.text for paragraph in document.paragraphs if paragraph.text.strip()]
 
         for table in document.tables:
             for row in table.rows:
-                paragraphs.append(
-                    " | ".join(cell.text for cell in row.cells)
-                )
+                paragraphs.append(" | ".join(cell.text for cell in row.cells))
 
         return "\n".join(paragraphs)
 
-    raise JobPostingError(
-        f"Unsupported document format: {extension}"
-    )
+    raise JobPostingError(f"Unsupported document format: {extension}")
 
 
 def _normalize_heading(value: str) -> str:
@@ -277,18 +262,13 @@ def _is_heading(value: str) -> bool:
     heading_patterns = (
         r"^(required|minimum|basic|preferred|desired|additional)"
         r"(\s+\w+){0,4}\s+qualifications?$",
-
         r"^(required|preferred|desired)"
         r"(\s+\w+){0,3}\s+skills?$",
-
         r"^(key\s+)?responsibilities$",
         r"^(key\s+)?duties$",
     )
 
-    return any(
-        re.fullmatch(pattern, normalized)
-        for pattern in heading_patterns
-    )
+    return any(re.fullmatch(pattern, normalized) for pattern in heading_patterns)
 
 
 def _split_inline_heading(line: str) -> tuple[str | None, str]:
@@ -378,10 +358,7 @@ def _has_classification_conflict(text: str, section: str) -> bool:
     elif any(cue in normalized for cue in PREFERRED_CUES):
         explicit_classification = "preferred"
 
-    return (
-        explicit_classification is not None
-        and explicit_classification != section_classification
-    )
+    return explicit_classification is not None and explicit_classification != section_classification
 
 
 def _classify_category(text: str) -> str:
@@ -449,10 +426,7 @@ def _is_requirement_candidate(text: str) -> bool:
         "networking",
     )
 
-    return (
-        len(text) >= 15
-        and any(keyword in normalized for keyword in keywords)
-    )
+    return len(text) >= 15 and any(keyword in normalized for keyword in keywords)
 
 
 def _split_requirement_sentences(text: str) -> list[str]:
@@ -508,11 +482,15 @@ def extract_requirements(
             continue
 
         for candidate in _split_requirement_sentences(content):
-            normalized = re.sub(
-                r"\s+",
-                " ",
-                candidate,
-            ).strip().lower()
+            normalized = (
+                re.sub(
+                    r"\s+",
+                    " ",
+                    candidate,
+                )
+                .strip()
+                .lower()
+            )
 
             if not _is_requirement_candidate(candidate):
                 continue
@@ -522,9 +500,7 @@ def extract_requirements(
 
             seen.add(normalized)
 
-            requirement_id = hashlib.sha256(
-                normalized.encode("utf-8")
-            ).hexdigest()[:10].upper()
+            requirement_id = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:10].upper()
 
             categories = _classify_categories(candidate)
 
@@ -566,22 +542,16 @@ def import_posting(
 ) -> dict[str, Any]:
     """Import a job posting and preserve its original source."""
     if source_file is None and pasted_text is None:
-        raise JobPostingError(
-            "Provide either a source file or pasted text."
-        )
+        raise JobPostingError("Provide either a source file or pasted text.")
 
     if source_file is not None and pasted_text is not None:
-        raise JobPostingError(
-            "Provide a source file or pasted text, not both."
-        )
+        raise JobPostingError("Provide a source file or pasted text, not both.")
 
     if source_file is not None:
         source_file = source_file.expanduser().resolve()
 
         if not source_file.is_file():
-            raise JobPostingError(
-                f"Source file does not exist: {source_file}"
-            )
+            raise JobPostingError(f"Source file does not exist: {source_file}")
 
         extension = source_file.suffix.lower()
 
@@ -601,20 +571,14 @@ def import_posting(
         source_name = "source.txt"
 
     if not source_text.strip():
-        raise JobPostingError(
-            "The job posting contains no extractable text."
-        )
+        raise JobPostingError("The job posting contains no extractable text.")
 
     job_id = _generate_job_id(title, source_text)
 
-    incoming_directory = (
-        project_root / "job-postings" / "incoming" / job_id
-    )
+    incoming_directory = project_root / "job-postings" / "incoming" / job_id
 
     if incoming_directory.exists():
-        raise JobPostingError(
-            f"Job posting already exists: {job_id}"
-        )
+        raise JobPostingError(f"Job posting already exists: {job_id}")
 
     incoming_directory.mkdir(
         parents=True,
@@ -645,9 +609,7 @@ def import_posting(
         "url": url,
         "source_file": source_name,
         "extracted_text_file": "extracted.txt",
-        "source_sha256": hashlib.sha256(
-            source_text.encode("utf-8")
-        ).hexdigest(),
+        "source_sha256": hashlib.sha256(source_text.encode("utf-8")).hexdigest(),
         "imported_at": datetime.now(UTC).isoformat(),
         "analysis_status": "not_analyzed",
     }
@@ -671,21 +633,15 @@ def analyze_posting(
     job_id: str,
 ) -> dict[str, Any]:
     """Generate a reviewable requirement analysis."""
-    incoming_directory = (
-        project_root / "job-postings" / "incoming" / job_id
-    )
+    incoming_directory = project_root / "job-postings" / "incoming" / job_id
 
     metadata_path = incoming_directory / "posting.yaml"
     extracted_path = incoming_directory / "extracted.txt"
 
     if not metadata_path.is_file() or not extracted_path.is_file():
-        raise JobPostingError(
-            f"Could not find imported job posting: {job_id}"
-        )
+        raise JobPostingError(f"Could not find imported job posting: {job_id}")
 
-    metadata = yaml.safe_load(
-        metadata_path.read_text(encoding="utf-8")
-    )
+    metadata = yaml.safe_load(metadata_path.read_text(encoding="utf-8"))
 
     source_text = extracted_path.read_text(encoding="utf-8")
     requirements = extract_requirements(source_text)
@@ -714,9 +670,7 @@ def analyze_posting(
         "requirements": requirements,
     }
 
-    analyzed_directory = (
-        project_root / "job-postings" / "analyzed"
-    )
+    analyzed_directory = project_root / "job-postings" / "analyzed"
     analyzed_directory.mkdir(
         parents=True,
         exist_ok=True,
@@ -756,13 +710,9 @@ def list_postings(project_root: Path) -> list[dict[str, Any]]:
 
     postings = []
 
-    for metadata_path in sorted(
-        incoming.glob("*/posting.yaml")
-    ):
+    for metadata_path in sorted(incoming.glob("*/posting.yaml")):
         try:
-            metadata = yaml.safe_load(
-                metadata_path.read_text(encoding="utf-8")
-            )
+            metadata = yaml.safe_load(metadata_path.read_text(encoding="utf-8"))
         except (OSError, yaml.YAMLError):
             continue
 
@@ -799,9 +749,7 @@ def _build_parser() -> argparse.ArgumentParser:
     import_command.add_argument("--location", default="")
     import_command.add_argument("--url", default="")
 
-    source_group = import_command.add_mutually_exclusive_group(
-        required=True
-    )
+    source_group = import_command.add_mutually_exclusive_group(required=True)
 
     source_group.add_argument("--file", type=Path)
     source_group.add_argument("--text")
@@ -836,11 +784,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        root = (
-            args.root.expanduser().resolve()
-            if args.root
-            else find_project_root()
-        )
+        root = args.root.expanduser().resolve() if args.root else find_project_root()
 
         if args.command == "import":
             pasted_text = None
@@ -873,32 +817,20 @@ def main(argv: list[str] | None = None) -> int:
             analysis = analyze_posting(root, args.job_id)
 
             print("Job posting analysis created.")
-            print(
-                f"Requirements found: "
-                f"{analysis['requirement_count']}"
-            )
-            print(
-                "Review file: "
-                f"job-postings/analyzed/{args.job_id}.yaml"
-            )
+            print(f"Requirements found: {analysis['requirement_count']}")
+            print(f"Review file: job-postings/analyzed/{args.job_id}.yaml")
             return 0
 
         if args.command == "show":
             postings = list_postings(root)
 
             match = next(
-                (
-                    posting
-                    for posting in postings
-                    if posting.get("job_id") == args.job_id
-                ),
+                (posting for posting in postings if posting.get("job_id") == args.job_id),
                 None,
             )
 
             if match is None:
-                raise JobPostingError(
-                    f"Job posting not found: {args.job_id}"
-                )
+                raise JobPostingError(f"Job posting not found: {args.job_id}")
 
             print(
                 yaml.safe_dump(

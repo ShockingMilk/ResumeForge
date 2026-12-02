@@ -1,4 +1,3 @@
-
 import pytest
 import yaml
 
@@ -34,9 +33,7 @@ def test_extract_requirements():
 
     assert len(requirements) >= 5
 
-    classifications = {
-        item["classification"] for item in requirements
-    }
+    classifications = {item["classification"] for item in requirements}
 
     assert "required" in classifications
     assert "preferred" in classifications
@@ -53,11 +50,7 @@ def test_requirement_ids_are_stable():
     first = extract_requirements(SAMPLE_POSTING)
     second = extract_requirements(SAMPLE_POSTING)
 
-    assert [
-        item["requirement_id"] for item in first
-    ] == [
-        item["requirement_id"] for item in second
-    ]
+    assert [item["requirement_id"] for item in first] == [item["requirement_id"] for item in second]
 
 
 def test_import_pasted_posting(tmp_path):
@@ -73,15 +66,9 @@ def test_import_pasted_posting(tmp_path):
     incoming = tmp_path / "job-postings" / "incoming" / job_id
 
     assert (incoming / "source.txt").is_file()
-    assert (incoming / "extracted.txt").read_text(
-        encoding="utf-8"
-    ) == SAMPLE_POSTING
+    assert (incoming / "extracted.txt").read_text(encoding="utf-8") == SAMPLE_POSTING
 
-    stored_metadata = yaml.safe_load(
-        (incoming / "posting.yaml").read_text(
-            encoding="utf-8"
-        )
-    )
+    stored_metadata = yaml.safe_load((incoming / "posting.yaml").read_text(encoding="utf-8"))
 
     assert stored_metadata["title"] == "Systems Administrator"
     assert stored_metadata["company"] == "Example Organization"
@@ -98,13 +85,7 @@ def test_import_file_preserves_original(tmp_path):
         source_file=source,
     )
 
-    stored_source = (
-        tmp_path
-        / "job-postings"
-        / "incoming"
-        / metadata["job_id"]
-        / "source.md"
-    )
+    stored_source = tmp_path / "job-postings" / "incoming" / metadata["job_id"] / "source.md"
 
     assert stored_source.read_bytes() == source.read_bytes()
 
@@ -121,23 +102,14 @@ def test_analyze_posting_creates_yaml(tmp_path):
         metadata["job_id"],
     )
 
-    analysis_path = (
-        tmp_path
-        / "job-postings"
-        / "analyzed"
-        / f"{metadata['job_id']}.yaml"
-    )
+    analysis_path = tmp_path / "job-postings" / "analyzed" / f"{metadata['job_id']}.yaml"
 
     assert analysis_path.is_file()
     assert analysis["analysis_status"] == "draft_needs_review"
     assert analysis["analysis_method"] == "deterministic_rules"
-    assert analysis["requirement_count"] == len(
-        analysis["requirements"]
-    )
+    assert analysis["requirement_count"] == len(analysis["requirements"])
 
-    stored_analysis = yaml.safe_load(
-        analysis_path.read_text(encoding="utf-8")
-    )
+    stored_analysis = yaml.safe_load(analysis_path.read_text(encoding="utf-8"))
 
     assert stored_analysis["job_id"] == metadata["job_id"]
 
@@ -151,17 +123,9 @@ def test_analysis_updates_posting_status(tmp_path):
 
     analyze_posting(tmp_path, metadata["job_id"])
 
-    metadata_path = (
-        tmp_path
-        / "job-postings"
-        / "incoming"
-        / metadata["job_id"]
-        / "posting.yaml"
-    )
+    metadata_path = tmp_path / "job-postings" / "incoming" / metadata["job_id"] / "posting.yaml"
 
-    stored_metadata = yaml.safe_load(
-        metadata_path.read_text(encoding="utf-8")
-    )
+    stored_metadata = yaml.safe_load(metadata_path.read_text(encoding="utf-8"))
 
     assert stored_metadata["analysis_status"] == "draft_needs_review"
 
@@ -224,10 +188,13 @@ def test_empty_posting_is_rejected(tmp_path):
 def test_cli_import_and_analyze(tmp_path):
     result = main(
         [
-            "--root", str(tmp_path),
+            "--root",
+            str(tmp_path),
             "import",
-            "--title", "Systems Administrator",
-            "--text", SAMPLE_POSTING,
+            "--title",
+            "Systems Administrator",
+            "--text",
+            SAMPLE_POSTING,
         ]
     )
 
@@ -238,7 +205,8 @@ def test_cli_import_and_analyze(tmp_path):
 
     result = main(
         [
-            "--root", str(tmp_path),
+            "--root",
+            str(tmp_path),
             "analyze",
             postings[0]["job_id"],
         ]
@@ -246,12 +214,7 @@ def test_cli_import_and_analyze(tmp_path):
 
     assert result == 0
 
-    analysis_path = (
-        tmp_path
-        / "job-postings"
-        / "analyzed"
-        / f"{postings[0]['job_id']}.yaml"
-    )
+    analysis_path = tmp_path / "job-postings" / "analyzed" / f"{postings[0]['job_id']}.yaml"
 
     assert analysis_path.is_file()
 
@@ -270,10 +233,7 @@ def test_inline_required_heading_is_preserved():
 
 
 def test_inline_preferred_heading_is_preserved():
-    text = (
-        "Preferred qualifications: "
-        "Linux administration experience is preferred."
-    )
+    text = "Preferred qualifications: Linux administration experience is preferred."
 
     requirements = extract_requirements(text)
 
@@ -326,10 +286,7 @@ def test_multiple_inline_sections():
 
 
 def test_requirement_can_have_multiple_categories():
-    text = (
-        "Minimum of three years of Windows Server "
-        "administration experience."
-    )
+    text = "Minimum of three years of Windows Server administration experience."
 
     requirements = extract_requirements(text)
     requirement = requirements[0]
@@ -340,10 +297,7 @@ def test_requirement_can_have_multiple_categories():
 
 
 def test_windows_server_skill_tags():
-    text = (
-        "Experience administering Windows Server "
-        "in an enterprise environment."
-    )
+    text = "Experience administering Windows Server in an enterprise environment."
 
     requirements = extract_requirements(text)
 
@@ -361,10 +315,7 @@ def test_linux_skill_tags():
 
 
 def test_networking_and_troubleshooting_skill_tags():
-    text = (
-        "Knowledge of networking and troubleshooting "
-        "is required."
-    )
+    text = "Knowledge of networking and troubleshooting is required."
 
     requirements = extract_requirements(text)
 
@@ -392,8 +343,7 @@ def test_analysis_uses_version_three_schema(tmp_path):
         tmp_path,
         title="Systems Administrator",
         pasted_text=(
-            "Required qualifications: "
-            "Three years of Windows Server administration experience."
+            "Required qualifications: Three years of Windows Server administration experience."
         ),
     )
 
@@ -403,7 +353,7 @@ def test_analysis_uses_version_three_schema(tmp_path):
     assert analysis["analysis_version"] == 3
     assert requirement["classification"] == "required"
     assert requirement["classification_conflict"] is False
-    
+
 
 def test_requirement_sentences_are_not_mistaken_for_headings():
     text = """

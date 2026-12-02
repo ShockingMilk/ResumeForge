@@ -1,0 +1,24 @@
+profile_id: technical
+name: Technical
+version: "1.0"
+description: >-
+  Technology-focused organization emphasizing technical skills,
+  professional experience, projects, and technical accomplishments.
+section_order:
+  - professional_summary
+  - skills
+  - professional_experience
+  - projects
+  - selected_achievements
+  - certifications
+  - education
+  - volunteer_experience
+enabled_sections:
+  - professional_summary
+  - skills
+  - professional_experience
+  - projects
+  - selected_achievements
+  - certifications
+  - education
+  - volunteer_experience

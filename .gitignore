@@ -175,6 +175,17 @@ tokens/
 !/job-postings/analyzed/
 !/job-postings/analyzed/.gitkeep
 
+# Matching reports may contain private career information.
+/job-postings/matches/**
+!/job-postings/matches/
+!/job-postings/matches/.gitkeep
+
+# Selection drafts contain private application decisions
+# and career-record references.
+/job-postings/selections/**
+!/job-postings/selections/
+!/job-postings/selections/.gitkeep
+
 # ============================================================
 # Applications and generated resumes
 # ============================================================

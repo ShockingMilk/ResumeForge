@@ -1,0 +1,24 @@
+profile_id: general
+name: General
+version: "1.0"
+description: >-
+  Balanced resume organization suitable for a broad range of
+  professional opportunities.
+section_order:
+  - professional_summary
+  - skills
+  - professional_experience
+  - selected_achievements
+  - education
+  - certifications
+  - projects
+  - volunteer_experience
+enabled_sections:
+  - professional_summary
+  - skills
+  - professional_experience
+  - selected_achievements
+  - education
+  - certifications
+  - projects
+  - volunteer_experience

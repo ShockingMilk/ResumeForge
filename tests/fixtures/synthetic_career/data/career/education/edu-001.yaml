@@ -1,0 +1,12 @@
+schema_version: "1.0"
+record_id: EDU-001
+institution: Example Technical College
+credential: Associate of Applied Science
+field_of_study: Information Technology
+start_date: "2016-08"
+end_date: "2018-05"
+completion_status: completed
+description: Fictional educational record.
+verification_status: user_confirmed
+privacy: private
+notes: Fictional integration-test record.

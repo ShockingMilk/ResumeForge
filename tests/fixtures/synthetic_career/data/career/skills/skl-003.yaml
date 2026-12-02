@@ -1,0 +1,11 @@
+schema_version: "1.0"
+record_id: SKL-003
+name: Network Administration
+category: Networking
+proficiency: intermediate
+years_experience: 3
+last_used: "2026-01"
+evidence_ids: []
+verification_status: user_confirmed
+privacy: private
+notes: Fictional integration-test record.

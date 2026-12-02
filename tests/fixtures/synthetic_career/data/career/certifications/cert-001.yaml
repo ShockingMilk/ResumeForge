@@ -1,0 +1,12 @@
+schema_version: "1.0"
+record_id: CERT-001
+name: CompTIA A+
+issuer: CompTIA
+issue_date: "2020-04"
+expiration_date: null
+credential_id: SYNTHETIC-CERT-001
+credential_url: ""
+status: active
+verification_status: user_confirmed
+privacy: private
+notes: Fictional integration-test record. Credential is not real.

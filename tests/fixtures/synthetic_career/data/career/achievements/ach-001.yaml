@@ -1,0 +1,23 @@
+schema_version: "1.0"
+record_id: ACH-001
+title: Administrative Automation Improvements
+summary: >-
+  Developed PowerShell scripts to automate routine server
+  administration and system maintenance tasks.
+start_date: "2022-01"
+end_date: "2023-06"
+related_employment_id: EMP-001
+skills:
+  - PowerShell
+  - Automation
+  - Windows Server
+technologies:
+  - PowerShell
+  - Windows Server
+outcomes:
+  - Standardized recurring administrative procedures.
+  - Reduced repetitive manual administration work.
+evidence_ids: []
+verification_status: user_confirmed
+privacy: private
+notes: Fictional integration-test record.

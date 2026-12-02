@@ -1,0 +1,35 @@
+Systems Administrator
+
+Northstar Technical Services
+Location: Remote
+
+Position Overview
+
+Northstar Technical Services is seeking a Systems Administrator to
+maintain and support its internal technology infrastructure.
+
+The successful candidate will help maintain reliable systems,
+support users, and improve routine IT operations.
+
+Required Qualifications:
+
+- At least three years of experience administering Windows Server environments.
+- Experience with Linux administration and troubleshooting.
+- Ability to configure and troubleshoot TCP/IP networks.
+- Experience using PowerShell or Python to automate routine administrative tasks.
+
+Preferred Qualifications:
+
+- Experience with virtualization platforms and virtual machine management.
+- CompTIA A+ or equivalent technical certification.
+- Experience supporting cloud infrastructure.
+
+Responsibilities:
+
+- Maintain system documentation and communicate system changes to technical stakeholders.
+- Monitor server health and investigate infrastructure issues.
+- Support endpoint configuration and user technical problems.
+
+Additional Technical Experience:
+
+- Experience deploying Kubernetes clusters using Helm is beneficial.

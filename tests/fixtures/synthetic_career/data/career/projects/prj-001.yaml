@@ -1,0 +1,25 @@
+schema_version: "1.0"
+record_id: PRJ-001
+name: Administrative Automation Toolkit
+summary: >-
+  Developed a collection of PowerShell scripts for routine
+  Windows Server administration and maintenance.
+role: Project Developer
+start_date: "2022-01"
+end_date: "2023-06"
+technologies:
+  - PowerShell
+  - Windows Server
+skills:
+  - Scripting
+  - Automation
+  - Systems Administration
+outcomes:
+  - Created reusable administrative scripts.
+  - Standardized recurring maintenance procedures.
+evidence_ids: []
+related_employment_ids:
+  - EMP-001
+verification_status: user_confirmed
+privacy: private
+notes: Fictional integration-test record.

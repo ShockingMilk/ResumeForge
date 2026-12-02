@@ -1,0 +1,23 @@
+schema_version: "1.0"
+record_id: EMP-001
+employer: Example Technology Group
+job_title: Systems Administrator
+location: Example City, USA
+start_date: "2021-03"
+end_date: null
+current: true
+hours_per_week: 40
+description: >-
+  Administered Windows Server and Linux infrastructure for a
+  fictional mid-sized organization.
+responsibilities:
+  - Administered Windows Server environments and Active Directory.
+  - Maintained Linux servers and performed routine system updates.
+  - Troubleshot server, operating system, and network connectivity issues.
+  - Maintained system documentation and communicated system changes to technical stakeholders.
+  - Supported endpoint configuration and user technical problems.
+accomplishment_ids:
+  - ACH-001
+verification_status: user_confirmed
+privacy: private
+notes: Fictional integration-test record.

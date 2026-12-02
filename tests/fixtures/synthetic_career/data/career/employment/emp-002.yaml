@@ -1,0 +1,21 @@
+schema_version: "1.0"
+record_id: EMP-002
+employer: Sample Network Solutions
+job_title: IT Support Technician
+location: Example City, USA
+start_date: "2018-06"
+end_date: "2021-02"
+current: false
+hours_per_week: 40
+description: >-
+  Provided technical support and maintained workstation and
+  small-business network environments.
+responsibilities:
+  - Diagnosed desktop operating system and application problems.
+  - Assisted with workstation deployment and configuration.
+  - Supported users with common hardware and software issues.
+  - Assisted with basic network troubleshooting.
+accomplishment_ids: []
+verification_status: user_confirmed
+privacy: private
+notes: Fictional integration-test record.

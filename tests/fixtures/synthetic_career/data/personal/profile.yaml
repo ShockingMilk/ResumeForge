@@ -1,0 +1,22 @@
+schema_version: "1.0"
+profile_id: SYNTHETIC-001
+display_name: Alex Example
+professional_summary: >-
+  Fictional IT systems administrator with experience supporting
+  Windows and Linux environments, maintaining network infrastructure,
+  troubleshooting technical issues, and developing administrative
+  automation.
+contact:
+  email: alex.example@example.invalid
+  phone: "555-0100"
+  location: Example City, USA
+preferences:
+  target_roles:
+    - Systems Administrator
+  industries:
+    - Information Technology
+  preferred_output_profile: technical
+metadata:
+  created: "2026-01-01"
+  updated: "2026-01-01"
+  notes: Fictional integration-test profile. Not a real person.

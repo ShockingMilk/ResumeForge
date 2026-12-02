@@ -1,9 +1,12 @@
 """
-Approved-content selection and Markdown resume generation.
+Approved-content selection and multi-format resume generation.
 
 The master career database is authoritative. This module reads career records
 and matching reports, then writes job-specific selection and output files.
 It never modifies master career records.
+
+Resume content is assembled into a format-independent ResumeDocument.
+Markdown, DOCX, and PDF renderers consume that same document model.
 """
 
 from __future__ import annotations
@@ -15,7 +18,19 @@ from typing import Any
 
 import yaml
 
+from resumeforge.document_renderers import (
+    SUPPORTED_FORMATS,
+    DocumentRenderError,
+    render_document,
+)
 from resumeforge.record_store import load_records
+from resumeforge.resume_document import (
+    BulletList,
+    Heading,
+    Paragraph,
+    ResumeDocument,
+    ResumeSection,
+)
 from resumeforge.resume_profiles import (
     DEFAULT_PROFILE_ID,
     SECTION_HEADINGS,
@@ -24,7 +39,7 @@ from resumeforge.resume_profiles import (
     load_resume_profile,
 )
 
-GENERATION_VERSION = 1
+GENERATION_VERSION = 2
 SELECTION_VERSION = 1
 
 RECORD_TYPES = {
@@ -38,6 +53,12 @@ RECORD_TYPES = {
 }
 
 DECISIONS = {"pending", "include", "exclude"}
+
+FORMAT_EXTENSIONS = {
+    "markdown": ".md",
+    "docx": ".docx",
+    "pdf": ".pdf",
+}
 
 
 class ResumeGenerationError(Exception):
@@ -99,6 +120,23 @@ def _write_yaml(
     except OSError as exc:
         temporary_path.unlink(missing_ok=True)
         raise ResumeGenerationError(f"Could not write {path}: {exc}") from exc
+
+
+def _write_bytes(
+    path: Path,
+    content: bytes,
+) -> None:
+    """Write output bytes through a temporary file before replacing the target."""
+
+    temporary_path = path.with_suffix(path.suffix + ".tmp")
+
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path.write_bytes(content)
+        temporary_path.replace(path)
+    except OSError as exc:
+        temporary_path.unlink(missing_ok=True)
+        raise ResumeGenerationError(f"Could not write output file {path}: {exc}") from exc
 
 
 def _selection_path(root: Path, job_id: str) -> Path:
@@ -316,6 +354,7 @@ def create_selection_draft(
 
 def load_selection(root: Path, job_id: str) -> dict[str, Any]:
     """Load a selection file and verify its job ID."""
+
     path = _selection_path(root, job_id)
 
     if not path.is_file():
@@ -358,7 +397,11 @@ def _approved_records(
     selected: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
 
-    for item in selection["records"]:
+    selection_records = selection.get("records")
+    if not isinstance(selection_records, list):
+        raise ResumeGenerationError("Selection records must be a list.")
+
+    for item in selection_records:
         if not isinstance(item, dict):
             raise ResumeGenerationError("Each selection record must be a mapping.")
 
@@ -420,17 +463,19 @@ def _text(value: Any) -> str:
     return str(value).strip()
 
 
-def _markdown_text(value: Any) -> str:
-    """Normalize multiline text for readable Markdown output."""
+def _normalize_text(value: Any) -> str:
+    """Normalize multiline text without changing its factual content."""
 
     return _text(value).replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
-def _bullet_lines(values: Any) -> list[str]:
-    if not isinstance(values, list):
-        return []
+def _list_values(values: Any) -> tuple[str, ...]:
+    """Return non-empty text values from a list-like career field."""
 
-    return [f"- {_markdown_text(value)}" for value in values if _markdown_text(value)]
+    if not isinstance(values, list):
+        return ()
+
+    return tuple(normalized for value in values if (normalized := _normalize_text(value)))
 
 
 def _sort_by_date(
@@ -449,27 +494,33 @@ def _sort_by_date(
     )
 
 
-def _render_contact(profile: dict[str, Any]) -> list[str]:
+def _render_contact(profile: dict[str, Any]) -> tuple[str, ...]:
+    """Extract configured contact fields in a consistent display order."""
+
     contact = profile.get("contact", {})
     if not isinstance(contact, dict):
-        return []
+        return ()
 
-    values = [
+    values = (
         _text(contact.get("email")),
         _text(contact.get("phone")),
         _text(contact.get("location")),
         _text(contact.get("website")),
         _text(contact.get("linkedin")),
-    ]
+    )
 
-    return [" | ".join(value for value in values if value)] if any(values) else []
+    return tuple(value for value in values if value)
 
 
 def _apply_profile_section_order(
     markdown: str,
     resume_profile: dict[str, Any],
 ) -> str:
-    """Reorder rendered Markdown sections using a validated profile."""
+    """Reorder rendered Markdown sections using a validated profile.
+
+    Retained for compatibility with existing callers and tests.
+    New generation code applies section ordering to ResumeDocument instead.
+    """
 
     heading_to_id = {
         f"## {heading}": section_id for section_id, heading in SECTION_HEADINGS.items()
@@ -534,66 +585,62 @@ def _apply_profile_section_order(
     return "\n".join(result).rstrip() + "\n"
 
 
-def _render_resume(
+def _build_resume_sections(
     profile: dict[str, Any],
-    posting: dict[str, Any],
     selected: list[dict[str, Any]],
-    resume_profile: dict[str, Any],
-) -> str:
-    lines: list[str] = []
+) -> dict[str, ResumeSection]:
+    """Build populated semantic sections from approved career records."""
 
-    display_name = (
-        _text(profile.get("display_name"))
-        or _text(profile.get("full_name"))
-        or _text(profile.get("name"))
-        or "Name not configured"
-    )
+    sections: dict[str, ResumeSection] = {}
 
-    lines.extend([f"# {display_name}", ""])
-    lines.extend(_render_contact(profile))
-    lines.append("")
+    def add_section(section_id: str, blocks: list[Any]) -> None:
+        if blocks:
+            sections[section_id] = ResumeSection(
+                section_id=section_id,
+                title=SECTION_HEADINGS[section_id],
+                blocks=tuple(blocks),
+            )
 
-    job_title = _text(posting.get("title"))
-    company = _text(posting.get("company"))
-    target = " — ".join(value for value in (job_title, company) if value)
-
-    if target:
-        lines.extend([f"*Tailored for: {target}*", ""])
-
-    summary = _markdown_text(profile.get("professional_summary") or profile.get("summary"))
+    summary = _normalize_text(profile.get("professional_summary") or profile.get("summary"))
     if summary:
-        lines.extend(["## Professional Summary", "", summary, ""])
+        add_section(
+            "professional_summary",
+            [Paragraph(summary)],
+        )
 
     by_type: dict[str, list[dict[str, Any]]] = {record_type: [] for record_type in RECORD_TYPES}
 
     for item in selected:
         by_type[item["record_type"]].append(item)
 
-    skills = by_type["skill"]
-    if skills:
-        lines.extend(["## Skills", ""])
+    # Skills
+    skill_items: list[str] = []
 
-        for item in sorted(
-            skills,
-            key=lambda value: _text(value["record"].get("name")).casefold(),
-        ):
-            record = item["record"]
-            name = _markdown_text(record.get("name"))
-            proficiency = _markdown_text(record.get("proficiency"))
+    for item in sorted(
+        by_type["skill"],
+        key=lambda value: _text(value["record"].get("name")).casefold(),
+    ):
+        record = item["record"]
+        name = _normalize_text(record.get("name"))
+        proficiency = _normalize_text(record.get("proficiency"))
 
-            if name:
-                suffix = f" — {proficiency}" if proficiency else ""
-                lines.append(f"- {name}{suffix}")
+        if name:
+            suffix = f" — {proficiency}" if proficiency else ""
+            skill_items.append(f"{name}{suffix}")
 
-        lines.append("")
+    if skill_items:
+        add_section(
+            "skills",
+            [BulletList(tuple(skill_items))],
+        )
 
-    achievements = by_type["achievement"]
+    # Associate achievements with selected employment records when possible.
     achievements_by_employment: dict[str, list[dict[str, Any]]] = {}
     standalone_achievements: list[dict[str, Any]] = []
 
     selected_employment_ids = {item["record_id"] for item in by_type["employment"]}
 
-    for item in achievements:
+    for item in by_type["achievement"]:
         related_id = item["record"].get("related_employment_id")
 
         if related_id and str(related_id) in selected_employment_ids:
@@ -604,205 +651,307 @@ def _render_resume(
         else:
             standalone_achievements.append(item)
 
+    # Professional experience
+    employment_blocks: list[Any] = []
+
     employment = _sort_by_date(
         by_type["employment"],
         "start_date",
     )
 
-    if employment:
-        lines.extend(["## Professional Experience", ""])
+    for item in employment:
+        record = item["record"]
+        title = _normalize_text(record.get("job_title"))
+        employer = _normalize_text(record.get("employer"))
 
-        for item in employment:
-            record = item["record"]
-            title = _markdown_text(record.get("job_title"))
-            employer = _markdown_text(record.get("employer"))
+        heading = " — ".join(value for value in (title, employer) if value)
+        if heading:
+            employment_blocks.append(Heading(heading))
 
-            heading = " — ".join(value for value in (title, employer) if value)
-            if heading:
-                lines.extend([f"### {heading}", ""])
-
-            dates = " – ".join(
-                value
-                for value in (
-                    _text(record.get("start_date")),
-                    _text(record.get("end_date")) or ("Present" if record.get("current") else ""),
-                )
-                if value
+        dates = " – ".join(
+            value
+            for value in (
+                _text(record.get("start_date")),
+                _text(record.get("end_date")) or ("Present" if record.get("current") else ""),
             )
+            if value
+        )
 
-            location = _markdown_text(record.get("location"))
-            metadata = " | ".join(value for value in (dates, location) if value)
+        location = _normalize_text(record.get("location"))
+        metadata = " | ".join(value for value in (dates, location) if value)
 
-            if metadata:
-                lines.extend([f"*{metadata}*", ""])
+        if metadata:
+            employment_blocks.append(Paragraph(metadata, style="emphasis"))
 
-            description = _markdown_text(record.get("description"))
-            if description:
-                lines.extend([description, ""])
+        description = _normalize_text(record.get("description"))
+        if description:
+            employment_blocks.append(Paragraph(description))
 
-            lines.extend(_bullet_lines(record.get("responsibilities")))
+        responsibilities = _list_values(record.get("responsibilities"))
+        if responsibilities:
+            employment_blocks.append(BulletList(responsibilities))
 
-            related = achievements_by_employment.get(
-                item["record_id"],
-                [],
-            )
+        related_bullets: list[str] = []
 
-            for achievement in related:
-                achievement_record = achievement["record"]
-                achievement_summary = _markdown_text(achievement_record.get("summary"))
+        for achievement in achievements_by_employment.get(
+            item["record_id"],
+            [],
+        ):
+            achievement_record = achievement["record"]
+            achievement_summary = _normalize_text(achievement_record.get("summary"))
 
-                if achievement_summary:
-                    lines.append(f"- {achievement_summary}")
+            if achievement_summary:
+                related_bullets.append(achievement_summary)
 
-                lines.extend(_bullet_lines(achievement_record.get("outcomes")))
+            related_bullets.extend(_list_values(achievement_record.get("outcomes")))
 
-            lines.append("")
+        if related_bullets:
+            employment_blocks.append(BulletList(tuple(related_bullets)))
 
-    if standalone_achievements:
-        lines.extend(["## Selected Achievements", ""])
+    add_section(
+        "professional_experience",
+        employment_blocks,
+    )
 
-        for item in standalone_achievements:
-            record = item["record"]
-            title = _markdown_text(record.get("title"))
-            summary_text = _markdown_text(record.get("summary"))
+    # Standalone achievements
+    achievement_blocks: list[Any] = []
 
-            if title:
-                lines.append(f"### {title}")
+    for item in standalone_achievements:
+        record = item["record"]
+        title = _normalize_text(record.get("title"))
+        summary_text = _normalize_text(record.get("summary"))
 
-            if summary_text:
-                lines.append(summary_text)
+        if title:
+            achievement_blocks.append(Heading(title))
 
-            lines.extend(_bullet_lines(record.get("outcomes")))
-            lines.append("")
+        if summary_text:
+            achievement_blocks.append(Paragraph(summary_text))
+
+        outcomes = _list_values(record.get("outcomes"))
+        if outcomes:
+            achievement_blocks.append(BulletList(outcomes))
+
+    add_section(
+        "selected_achievements",
+        achievement_blocks,
+    )
+
+    # Projects
+    project_blocks: list[Any] = []
 
     projects = _sort_by_date(
         by_type["project"],
         "start_date",
     )
 
-    if projects:
-        lines.extend(["## Projects", ""])
+    for item in projects:
+        record = item["record"]
+        name = _normalize_text(record.get("name"))
 
-        for item in projects:
-            record = item["record"]
-            name = _markdown_text(record.get("name"))
+        if name:
+            project_blocks.append(Heading(name))
 
-            if name:
-                lines.extend([f"### {name}", ""])
+        role = _normalize_text(record.get("role"))
+        dates = " – ".join(
+            value
+            for value in (
+                _text(record.get("start_date")),
+                _text(record.get("end_date")),
+            )
+            if value
+        )
 
-            role = _markdown_text(record.get("role"))
-            dates = " – ".join(
-                value
-                for value in (
-                    _text(record.get("start_date")),
-                    _text(record.get("end_date")),
+        metadata = " | ".join(value for value in (role, dates) if value)
+        if metadata:
+            project_blocks.append(Paragraph(metadata, style="emphasis"))
+
+        summary_text = _normalize_text(record.get("summary"))
+        if summary_text:
+            project_blocks.append(Paragraph(summary_text))
+
+        technologies = _list_values(record.get("technologies"))
+        if technologies:
+            project_blocks.append(
+                Paragraph(
+                    "Technologies: " + ", ".join(technologies),
+                    style="label",
                 )
-                if value
             )
 
-            metadata = " | ".join(value for value in (role, dates) if value)
+        outcomes = _list_values(record.get("outcomes"))
+        if outcomes:
+            project_blocks.append(BulletList(outcomes))
 
-            if metadata:
-                lines.extend([f"*{metadata}*", ""])
+    add_section(
+        "projects",
+        project_blocks,
+    )
 
-            summary_text = _markdown_text(record.get("summary"))
-            if summary_text:
-                lines.extend([summary_text, ""])
-
-            technologies = record.get("technologies", [])
-            if isinstance(technologies, list) and technologies:
-                lines.append("**Technologies:** " + ", ".join(map(str, technologies)))
-
-            lines.extend(_bullet_lines(record.get("outcomes")))
-            lines.append("")
+    # Education
+    education_blocks: list[Any] = []
 
     education = _sort_by_date(
         by_type["education"],
         "end_date",
     )
 
-    if education:
-        lines.extend(["## Education", ""])
+    for item in education:
+        record = item["record"]
+        credential = _normalize_text(record.get("credential"))
+        institution = _normalize_text(record.get("institution"))
 
-        for item in education:
-            record = item["record"]
-            credential = _markdown_text(record.get("credential"))
-            institution = _markdown_text(record.get("institution"))
+        heading = " — ".join(value for value in (credential, institution) if value)
 
-            heading = " — ".join(value for value in (credential, institution) if value)
+        if heading:
+            education_blocks.append(Heading(heading))
 
-            if heading:
-                lines.append(f"### {heading}")
-
-            field = _markdown_text(record.get("field_of_study"))
-            dates = " – ".join(
-                value
-                for value in (
-                    _text(record.get("start_date")),
-                    _text(record.get("end_date")),
-                )
-                if value
+        field = _normalize_text(record.get("field_of_study"))
+        dates = " – ".join(
+            value
+            for value in (
+                _text(record.get("start_date")),
+                _text(record.get("end_date")),
             )
+            if value
+        )
 
-            metadata = " | ".join(value for value in (field, dates) if value)
+        metadata = " | ".join(value for value in (field, dates) if value)
+        if metadata:
+            education_blocks.append(Paragraph(metadata, style="emphasis"))
 
-            if metadata:
-                lines.append(f"*{metadata}*")
+        description = _normalize_text(record.get("description"))
+        if description:
+            education_blocks.append(Paragraph(description))
 
-            description = _markdown_text(record.get("description"))
-            if description:
-                lines.append(description)
+    add_section(
+        "education",
+        education_blocks,
+    )
 
-            lines.append("")
+    # Certifications
+    certification_items: list[str] = []
 
-    certifications = by_type["certification"]
+    for item in by_type["certification"]:
+        record = item["record"]
+        name = _normalize_text(record.get("name"))
+        issuer = _normalize_text(record.get("issuer"))
 
-    if certifications:
-        lines.extend(["## Certifications", ""])
+        line = " — ".join(value for value in (name, issuer) if value)
+        if line:
+            certification_items.append(line)
 
-        for item in certifications:
-            record = item["record"]
-            name = _markdown_text(record.get("name"))
-            issuer = _markdown_text(record.get("issuer"))
+    if certification_items:
+        add_section(
+            "certifications",
+            [BulletList(tuple(certification_items))],
+        )
 
-            line = " — ".join(value for value in (name, issuer) if value)
-
-            if line:
-                lines.append(f"- {line}")
-
-        lines.append("")
+    # Volunteer experience
+    volunteer_blocks: list[Any] = []
 
     volunteer = _sort_by_date(
         by_type["volunteer"],
         "start_date",
     )
 
-    if volunteer:
-        lines.extend(["## Volunteer Experience", ""])
+    for item in volunteer:
+        record = item["record"]
+        role = _normalize_text(record.get("role"))
+        organization = _normalize_text(record.get("organization"))
 
-        for item in volunteer:
-            record = item["record"]
-            role = _markdown_text(record.get("role"))
-            organization = _markdown_text(record.get("organization"))
+        heading = " — ".join(value for value in (role, organization) if value)
 
-            heading = " — ".join(value for value in (role, organization) if value)
+        if heading:
+            volunteer_blocks.append(Heading(heading))
 
-            if heading:
-                lines.extend([f"### {heading}", ""])
+        description = _normalize_text(record.get("description"))
+        if description:
+            volunteer_blocks.append(Paragraph(description))
 
-            description = _markdown_text(record.get("description"))
-            if description:
-                lines.extend([description, ""])
+        responsibilities = _list_values(record.get("responsibilities"))
+        if responsibilities:
+            volunteer_blocks.append(BulletList(responsibilities))
 
-            lines.extend(_bullet_lines(record.get("responsibilities")))
-            lines.append("")
-
-    markdown = "\n".join(lines).rstrip() + "\n"
-
-    return _apply_profile_section_order(
-        markdown,
-        resume_profile,
+    add_section(
+        "volunteer_experience",
+        volunteer_blocks,
     )
+
+    return sections
+
+
+def _build_resume_document(
+    profile: dict[str, Any],
+    posting: dict[str, Any],
+    selected: list[dict[str, Any]],
+    resume_profile: dict[str, Any],
+) -> ResumeDocument:
+    """Build a format-independent document using approved content."""
+
+    display_name = (
+        _text(profile.get("display_name"))
+        or _text(profile.get("full_name"))
+        or _text(profile.get("name"))
+        or "Name not configured"
+    )
+
+    job_title = _text(posting.get("title"))
+    company = _text(posting.get("company"))
+    target = " — ".join(value for value in (job_title, company) if value)
+
+    sections_by_id = _build_resume_sections(
+        profile,
+        selected,
+    )
+
+    enabled_sections = set(resume_profile["enabled_sections"])
+    disabled_with_content = set(sections_by_id) - enabled_sections
+
+    if disabled_with_content:
+        headings = [SECTION_HEADINGS[section_id] for section_id in sorted(disabled_with_content)]
+
+        raise ResumeGenerationError(
+            "The selected resume profile disables sections containing "
+            "approved content: "
+            + ", ".join(headings)
+            + ". Enable those sections in the profile before generating."
+        )
+
+    ordered_sections = tuple(
+        sections_by_id[section_id]
+        for section_id in resume_profile["section_order"]
+        if section_id in enabled_sections and section_id in sections_by_id
+    )
+
+    return ResumeDocument(
+        title=display_name,
+        contact=_render_contact(profile),
+        target=target,
+        sections=ordered_sections,
+    )
+
+
+def _normalize_output_formats(
+    output_formats: tuple[str, ...] | list[str],
+) -> tuple[str, ...]:
+    """Validate requested formats and remove accidental duplicates."""
+
+    if not isinstance(output_formats, (tuple, list)) or not output_formats:
+        raise ResumeGenerationError("At least one output format must be requested.")
+
+    normalized: list[str] = []
+
+    for output_format in output_formats:
+        if output_format not in SUPPORTED_FORMATS:
+            raise ResumeGenerationError(
+                f"Unsupported resume format: {output_format!r}. "
+                f"Supported formats: {', '.join(SUPPORTED_FORMATS)}."
+            )
+
+        if output_format not in normalized:
+            normalized.append(output_format)
+
+    return tuple(normalized)
 
 
 def generate_resume(
@@ -810,10 +959,18 @@ def generate_resume(
     job_id: str,
     overwrite: bool = False,
     profile_id: str = DEFAULT_PROFILE_ID,
+    output_formats: tuple[str, ...] | list[str] = ("markdown",),
 ) -> tuple[Path, Path]:
-    """Generate an approved Markdown resume and reproducibility manifest."""
+    """Generate one or more approved resume formats and a manifest.
+
+    The default remains Markdown for compatibility with existing callers.
+
+    The returned resume path is the first requested output. The manifest
+    records every generated file and its format.
+    """
 
     project_root = _project_root(root)
+
     try:
         resume_profile = load_resume_profile(
             project_root,
@@ -821,6 +978,9 @@ def generate_resume(
         )
     except ResumeProfileError as exc:
         raise ResumeGenerationError(str(exc)) from exc
+
+    formats = _normalize_output_formats(output_formats)
+
     selection = load_selection(project_root, job_id)
     selected = _approved_records(project_root, selection)
 
@@ -831,7 +991,7 @@ def generate_resume(
     if not isinstance(posting, dict):
         posting = {}
 
-    markdown = _render_resume(
+    document = _build_resume_document(
         profile,
         posting,
         selected,
@@ -839,11 +999,16 @@ def generate_resume(
     )
 
     output_directory = _output_directory(project_root, job_id)
-    resume_path = output_directory / "resume.md"
+
+    output_paths = {
+        output_format: output_directory / f"resume{FORMAT_EXTENSIONS[output_format]}"
+        for output_format in formats
+    }
+
     manifest_path = output_directory / "manifest.yaml"
 
     if not overwrite:
-        existing = [path for path in (resume_path, manifest_path) if path.exists()]
+        existing = [path for path in (*output_paths.values(), manifest_path) if path.exists()]
 
         if existing:
             raise ResumeGenerationError(
@@ -851,22 +1016,48 @@ def generate_resume(
                 + ", ".join(str(path) for path in existing)
             )
 
-    output_directory.mkdir(parents=True, exist_ok=True)
-
-    temporary_resume = resume_path.with_suffix(".md.tmp")
+    # Render all requested formats before writing any output files.
+    rendered_outputs: dict[str, bytes] = {}
 
     try:
-        temporary_resume.write_text(
-            markdown,
-            encoding="utf-8",
+        for output_format in formats:
+            rendered_outputs[output_format] = render_document(
+                document,
+                output_format,
+            )
+    except DocumentRenderError as exc:
+        raise ResumeGenerationError(str(exc)) from exc
+
+    output_directory.mkdir(parents=True, exist_ok=True)
+
+    for output_format, content in rendered_outputs.items():
+        _write_bytes(
+            output_paths[output_format],
+            content,
         )
-        temporary_resume.replace(resume_path)
-    except OSError as exc:
-        temporary_resume.unlink(missing_ok=True)
-        raise ResumeGenerationError(f"Could not write resume: {exc}") from exc
+
+    generated_files = [
+        {
+            "format": output_format,
+            "path": str(output_paths[output_format].relative_to(project_root)),
+        }
+        for output_format in formats
+    ]
+
+    selected_records = [
+        {
+            "record_id": item["record_id"],
+            "record_type": item["record_type"],
+            "verification_status": item["verification_status"],
+            "privacy": item["privacy"],
+            "matched_requirement_ids": item["matched_requirement_ids"],
+            "match_classifications": item["match_classifications"],
+        }
+        for item in selected
+    ]
 
     manifest = {
-        "manifest_version": 1,
+        "manifest_version": 2,
         "generation_version": GENERATION_VERSION,
         "job_id": job_id,
         "resume_profile": {
@@ -886,19 +1077,13 @@ def generate_resume(
         ),
         "selection_status": selection.get("status"),
         "match_report_reviewed": selection.get("match_report_reviewed"),
-        "output_file": str(resume_path.relative_to(project_root)),
-        "format": "markdown",
-        "selected_records": [
-            {
-                "record_id": item["record_id"],
-                "record_type": item["record_type"],
-                "verification_status": item["verification_status"],
-                "privacy": item["privacy"],
-                "matched_requirement_ids": item["matched_requirement_ids"],
-                "match_classifications": item["match_classifications"],
-            }
-            for item in selected
-        ],
+        # Retain these original fields for compatibility.
+        "output_file": generated_files[0]["path"],
+        "format": formats[0] if len(formats) == 1 else "multiple",
+        # New fields describe every generated output.
+        "formats": list(formats),
+        "generated_files": generated_files,
+        "selected_records": selected_records,
         "record_count": len(selected),
         "warnings": [
             f"{item['record_id']} is marked unverified."
@@ -913,19 +1098,19 @@ def generate_resume(
         overwrite=overwrite,
     )
 
-    return resume_path, manifest_path
+    return output_paths[formats[0]], manifest_path
 
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description=("Create approved, job-specific ResumeForge resumes.")
+        description="Create approved, job-specific ResumeForge resumes."
     )
 
     parser.add_argument(
         "--root",
         type=Path,
         default=None,
-        help=("ResumeForge workspace root (defaults to the current directory)."),
+        help="ResumeForge workspace root (defaults to the current directory).",
     )
 
     subparsers = parser.add_subparsers(
@@ -956,7 +1141,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     generate_parser = subparsers.add_parser(
         "generate",
-        help="Generate an approved Markdown resume.",
+        help="Generate approved resumes.",
     )
     generate_parser.add_argument("job_id")
     generate_parser.add_argument(
@@ -968,6 +1153,16 @@ def _build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_PROFILE_ID,
         help=(
             "Resume profile to use: usajobs, corporate, technical, or general (default: general)."
+        ),
+    )
+    generate_parser.add_argument(
+        "--format",
+        dest="output_formats",
+        action="append",
+        choices=SUPPORTED_FORMATS,
+        help=(
+            "Output format. May be supplied more than once to generate "
+            "multiple formats. Defaults to markdown."
         ),
     )
 
@@ -1016,13 +1211,19 @@ def main() -> int:
             return 0
 
         if args.command == "generate":
+            requested_formats = args.output_formats or ["markdown"]
+
             resume_path, manifest_path = generate_resume(
                 args.root,
                 args.job_id,
                 overwrite=args.overwrite,
                 profile_id=args.profile,
+                output_formats=requested_formats,
             )
+
             print(f"Resume generated: {resume_path}")
+            if len(requested_formats) > 1:
+                print("Additional formats generated: " + ", ".join(requested_formats[1:]))
             print(f"Manifest generated: {manifest_path}")
             return 0
 

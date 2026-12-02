@@ -1,4 +1,3 @@
-
 # Resume Profiles
 
 ResumeForge uses configurable resume profiles to organize approved

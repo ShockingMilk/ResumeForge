@@ -488,3 +488,332 @@ def test_generation_rejects_unknown_profile(
             JOB_ID,
             profile_id="academic",
         )
+
+
+# ---------------------------------------------------------------------------
+# Phase 5C: End-to-end document format integration tests
+# ---------------------------------------------------------------------------
+
+
+def _prepare_approved_workspace(root: Path) -> None:
+    """Create a workspace with an approved selection ready for generation."""
+
+    _workspace(root)
+    create_selection_draft(root, JOB_ID)
+    _approve_selection(root)
+
+
+@pytest.mark.parametrize(
+    ("output_format", "extension"),
+    [
+        ("markdown", ".md"),
+        ("docx", ".docx"),
+        ("pdf", ".pdf"),
+    ],
+)
+def test_generation_creates_requested_single_format(
+    tmp_path: Path,
+    output_format: str,
+    extension: str,
+) -> None:
+    """Generate each supported format independently."""
+
+    if output_format == "docx":
+        pytest.importorskip("docx")
+
+    if output_format == "pdf":
+        pytest.importorskip("reportlab")
+
+    _prepare_approved_workspace(tmp_path)
+
+    resume_path, manifest_path = generate_resume(
+        tmp_path,
+        JOB_ID,
+        output_formats=(output_format,),
+    )
+
+    assert resume_path.is_file()
+    assert resume_path.suffix == extension
+    assert manifest_path.is_file()
+    assert resume_path.stat().st_size > 0
+
+    manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
+
+    assert manifest["formats"] == [output_format]
+    assert manifest["format"] == output_format
+    assert manifest["output_file"] == str(resume_path.relative_to(tmp_path))
+
+    assert manifest["generated_files"] == [
+        {
+            "format": output_format,
+            "path": str(resume_path.relative_to(tmp_path)),
+        }
+    ]
+
+
+def test_generation_creates_all_three_formats(
+    tmp_path: Path,
+) -> None:
+    """Generate Markdown, DOCX, and PDF in one workflow."""
+
+    pytest.importorskip("docx")
+    pytest.importorskip("reportlab")
+
+    _prepare_approved_workspace(tmp_path)
+
+    resume_path, manifest_path = generate_resume(
+        tmp_path,
+        JOB_ID,
+        output_formats=("markdown", "docx", "pdf"),
+    )
+
+    output_directory = tmp_path / "output" / "resumes" / JOB_ID
+
+    expected_files = {
+        "resume.md",
+        "resume.docx",
+        "resume.pdf",
+    }
+
+    actual_files = {
+        path.name
+        for path in output_directory.iterdir()
+        if path.is_file() and path.name != "manifest.yaml"
+    }
+
+    assert actual_files == expected_files
+    assert resume_path == output_directory / "resume.md"
+    assert manifest_path == output_directory / "manifest.yaml"
+
+    assert (output_directory / "resume.md").read_text(encoding="utf-8").startswith("# Alex Example")
+
+    assert (output_directory / "resume.docx").read_bytes().startswith(b"PK")
+    assert (output_directory / "resume.pdf").read_bytes().startswith(b"%PDF")
+
+
+def test_multi_format_manifest_records_every_output(
+    tmp_path: Path,
+) -> None:
+    """Verify that the manifest describes all generated formats."""
+
+    pytest.importorskip("docx")
+    pytest.importorskip("reportlab")
+
+    _prepare_approved_workspace(tmp_path)
+
+    _resume_path, manifest_path = generate_resume(
+        tmp_path,
+        JOB_ID,
+        output_formats=("markdown", "docx", "pdf"),
+    )
+
+    manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
+
+    assert manifest["format"] == "multiple"
+    assert manifest["formats"] == ["markdown", "docx", "pdf"]
+
+    generated_formats = {item["format"] for item in manifest["generated_files"]}
+
+    assert generated_formats == {"markdown", "docx", "pdf"}
+    assert len(manifest["generated_files"]) == 3
+
+    for item in manifest["generated_files"]:
+        output_path = tmp_path / item["path"]
+        assert output_path.is_file()
+
+
+def test_generation_defaults_to_markdown_for_compatibility(
+    tmp_path: Path,
+) -> None:
+    """Existing callers without output_formats continue generating Markdown."""
+
+    _prepare_approved_workspace(tmp_path)
+
+    resume_path, manifest_path = generate_resume(
+        tmp_path,
+        JOB_ID,
+    )
+
+    assert resume_path.name == "resume.md"
+
+    manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
+
+    assert manifest["format"] == "markdown"
+    assert manifest["formats"] == ["markdown"]
+    assert len(manifest["generated_files"]) == 1
+
+
+def test_generation_rejects_unsupported_output_format(
+    tmp_path: Path,
+) -> None:
+    """Unknown output formats are rejected before files are generated."""
+
+    _prepare_approved_workspace(tmp_path)
+
+    with pytest.raises(
+        ResumeGenerationError,
+        match="Unsupported resume format",
+    ):
+        generate_resume(
+            tmp_path,
+            JOB_ID,
+            output_formats=("html",),
+        )
+
+    output_directory = tmp_path / "output" / "resumes" / JOB_ID
+    assert not output_directory.exists()
+
+
+def test_generation_rejects_empty_output_format_list(
+    tmp_path: Path,
+) -> None:
+    """At least one output format must be requested."""
+
+    _prepare_approved_workspace(tmp_path)
+
+    with pytest.raises(
+        ResumeGenerationError,
+        match="At least one output format",
+    ):
+        generate_resume(
+            tmp_path,
+            JOB_ID,
+            output_formats=(),
+        )
+
+
+def test_generation_refuses_multi_format_overwrite_without_permission(
+    tmp_path: Path,
+) -> None:
+    """Existing files from a multi-format run cannot be silently replaced."""
+
+    pytest.importorskip("docx")
+    pytest.importorskip("reportlab")
+
+    _prepare_approved_workspace(tmp_path)
+
+    formats = ("markdown", "docx", "pdf")
+
+    generate_resume(
+        tmp_path,
+        JOB_ID,
+        output_formats=formats,
+    )
+
+    with pytest.raises(
+        ResumeGenerationError,
+        match="Output already exists",
+    ):
+        generate_resume(
+            tmp_path,
+            JOB_ID,
+            output_formats=formats,
+        )
+
+
+def test_generation_allows_multi_format_overwrite_when_explicit(
+    tmp_path: Path,
+) -> None:
+    """Explicit overwrite replaces all requested formats and the manifest."""
+
+    pytest.importorskip("docx")
+    pytest.importorskip("reportlab")
+
+    _prepare_approved_workspace(tmp_path)
+
+    formats = ("markdown", "docx", "pdf")
+
+    generate_resume(
+        tmp_path,
+        JOB_ID,
+        output_formats=formats,
+    )
+
+    resume_path, manifest_path = generate_resume(
+        tmp_path,
+        JOB_ID,
+        overwrite=True,
+        output_formats=formats,
+    )
+
+    output_directory = tmp_path / "output" / "resumes" / JOB_ID
+
+    assert resume_path.is_file()
+    assert manifest_path.is_file()
+    assert (output_directory / "resume.md").is_file()
+    assert (output_directory / "resume.docx").is_file()
+    assert (output_directory / "resume.pdf").is_file()
+
+
+def test_multi_format_generation_does_not_modify_master_records(
+    tmp_path: Path,
+) -> None:
+    """Generating several formats leaves the master career database unchanged."""
+
+    pytest.importorskip("docx")
+    pytest.importorskip("reportlab")
+
+    _prepare_approved_workspace(tmp_path)
+
+    before_records = {
+        (record_type, record.get("record_id")): yaml.safe_dump(
+            record,
+            sort_keys=True,
+        )
+        for record_type, _path, record in load_records(tmp_path)
+    }
+
+    generate_resume(
+        tmp_path,
+        JOB_ID,
+        output_formats=("markdown", "docx", "pdf"),
+    )
+
+    after_records = {
+        (record_type, record.get("record_id")): yaml.safe_dump(
+            record,
+            sort_keys=True,
+        )
+        for record_type, _path, record in load_records(tmp_path)
+    }
+
+    assert after_records == before_records
+
+
+def test_generation_reports_optional_renderer_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Renderer dependency failures become clear generation errors."""
+
+    pytest.importorskip("docx")
+
+    import resumeforge.document_renderers as document_renderers
+
+    _prepare_approved_workspace(tmp_path)
+
+    def fail_docx(_document):
+        raise document_renderers.DocumentRenderError(
+            "DOCX output requires the optional document dependencies."
+        )
+
+    monkeypatch.setattr(
+        document_renderers,
+        "render_docx",
+        fail_docx,
+    )
+
+    with pytest.raises(
+        ResumeGenerationError,
+        match="DOCX output requires",
+    ):
+        generate_resume(
+            tmp_path,
+            JOB_ID,
+            output_formats=("docx",),
+        )
+
+    output_directory = tmp_path / "output" / "resumes" / JOB_ID
+
+    assert not (output_directory / "resume.docx").exists()
+    assert not (output_directory / "manifest.yaml").exists()

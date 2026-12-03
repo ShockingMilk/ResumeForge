@@ -136,6 +136,7 @@ Read [Privacy and Security](docs/privacy-and-security.md) before entering person
 - [Privacy and Security](docs/privacy-and-security.md)
 - [Contributing](CONTRIBUTING.md)
 - [Tailoring](docs/phase-5d-tailoring.md)
+- [Review](docs/phase-5e-review.md)
 
 ## Licensing
 

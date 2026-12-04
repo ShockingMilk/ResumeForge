@@ -182,35 +182,8 @@ def render_markdown_document(document: ResumeDocument) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+
 def document_text_inventory(document: ResumeDocument) -> list[str]:
-    """Return the plain-text fragments included in a generated document.
-
-    This inventory is stored in the private generation manifest so later
-    reviews can check for missing content without relying on mutable source
-    career records.
-    """
-
-    inventory = [
-        document.title,
-        *document.contact,
-        document.target,
-    ]
-
-    for section in document.sections:
-        for block in section.blocks:
-            if isinstance(block, Paragraph):
-                inventory.append(block.text)
-
-            elif isinstance(block, Heading):
-                inventory.append(block.text)
-
-            elif isinstance(block, BulletList):
-                inventory.extend(block.items)
-
-    return [value.strip() for value in inventory if isinstance(value, str) and value.strip()]
-
-
-def _document_text_inventory(document: ResumeDocument) -> list[str]:
     """Collect authored text from the exact document model being rendered.
 
     This inventory is a quality-review aid. It does not claim that text is
@@ -233,14 +206,14 @@ def _document_text_inventory(document: ResumeDocument) -> list[str]:
             elif isinstance(block, BulletList):
                 inventory.extend(block.items)
 
-    result: list[str] = []
-    seen: set[str] = set()
+    return [
+        value.strip()
+        for value in inventory
+        if isinstance(value, str) and value.strip()
+    ]
 
-    for value in inventory:
-        normalized = " ".join(value.split())
 
-        if normalized and normalized not in seen:
-            seen.add(normalized)
-            result.append(normalized)
+def _document_text_inventory(document: ResumeDocument) -> list[str]:
+    """Backward-compatible alias for document_text_inventory."""
 
-    return result
+    return document_text_inventory(document)

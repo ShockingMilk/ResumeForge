@@ -1,24 +1,40 @@
 """ResumeForge command-line interface."""
 
 import argparse
+import sys
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 from resumeforge import __version__
+from resumeforge.diagnostics import run_diagnostics
 from resumeforge.initialization import initialize_workspace
 from resumeforge.paths import resolve_project_root
 from resumeforge.record_store import find_record, load_records
 from resumeforge.records import RECORD_TYPES, create_record_interactively
 from resumeforge.validation import validate_workspace
 
+WORKFLOW_MODULES = {
+    "jobs": "resumeforge.job_postings",
+    "matching": "resumeforge.matching",
+    "priorities": "resumeforge.requirement_prioritization",
+    "resume": "resumeforge.resume_generation",
+    "review": "resumeforge.resume_review",
+    "tailor": "resumeforge.resume_tailoring",
+}
+
 
 def build_parser() -> argparse.ArgumentParser:
-    """Build the command-line argument parser."""
+    """Build the unified command-line argument parser."""
     parser = argparse.ArgumentParser(
         prog="resumeforge",
         description="Privacy-first career portfolio and resume management.",
+        epilog=(
+            "Workflow commands delegate to their respective modules. "
+            "Use 'resumeforge COMMAND --help' for command-specific help."
+        ),
     )
 
     parser.add_argument(
@@ -30,6 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(
         dest="command",
         required=True,
+        metavar="COMMAND",
     )
 
     init_parser = subparsers.add_parser(
@@ -48,6 +65,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Validate career records and references.",
     )
     validate_parser.add_argument(
+        "--root",
+        type=Path,
+        default=Path.cwd(),
+        help="Workspace directory.",
+    )
+
+    doctor_parser = subparsers.add_parser(
+        "doctor",
+        help="Check the local ResumeForge environment and workspace.",
+    )
+    doctor_parser.add_argument(
         "--root",
         type=Path,
         default=Path.cwd(),
@@ -102,6 +130,27 @@ def build_parser() -> argparse.ArgumentParser:
         help="Workspace directory.",
     )
 
+    workflow_help = {
+        "jobs": "Import, analyze, and manage job postings.",
+        "matching": "Compare reviewed job requirements with career records.",
+        "priorities": "Review and prioritize job requirements.",
+        "resume": "Manage resume profiles, selections, and generation.",
+        "review": "Review generated resumes and record human decisions.",
+        "tailor": "Review and generate job-tailored resumes.",
+    }
+
+    for command, help_text in workflow_help.items():
+        workflow_parser = subparsers.add_parser(
+            command,
+            help=help_text,
+            add_help=False,
+        )
+        workflow_parser.add_argument(
+            "arguments",
+            nargs=argparse.REMAINDER,
+            help=argparse.SUPPRESS,
+        )
+
     return parser
 
 
@@ -122,6 +171,25 @@ def run_init(root: Path) -> int:
     print("\nNext step: resumeforge validate")
     return 0
 
+def run_doctor(root: Path) -> int:
+    """Run read-only application and workspace diagnostics."""
+    root = resolve_project_root(root)
+    results = run_diagnostics(root)
+
+    print(f"ResumeForge diagnostics: {root}\n")
+
+    for result in results:
+        print(f"[{result.status}] {result.name}: {result.message}")
+
+    failures = sum(result.status == "FAIL" for result in results)
+    warnings = sum(result.status == "WARN" for result in results)
+
+    print(
+        f"\nResults: {len(results) - failures - warnings} passed, "
+        f"{warnings} warning(s), {failures} failure(s)."
+    )
+
+    return 1 if failures else 0
 
 def run_validate(root: Path) -> int:
     """Validate a workspace."""
@@ -246,10 +314,34 @@ def run_show(root: Path, record_id: str) -> int:
     return 0
 
 
-def main() -> int:
-    """Run the command-line application."""
+def _run_workflow(command: str, arguments: list[str]) -> int:
+    """Delegate a workflow command to its existing module."""
+    module_name = WORKFLOW_MODULES[command]
+    module = import_module(module_name)
+
+    if command in {"resume", "review"}:
+        return module.main(
+            arguments,
+            prog=f"resumeforge {command}",
+        )
+
+    return module.main(arguments)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the unified command-line application."""
+    arguments = list(sys.argv[1:] if argv is None else argv)
+
+    # Delegate workflow commands before the top-level parser
+    # attempts to interpret their arguments.
+    if arguments and arguments[0] in WORKFLOW_MODULES:
+        return _run_workflow(
+            arguments[0],
+            arguments[1:],
+        )
+
     parser = build_parser()
-    args = parser.parse_args()
+    args = parser.parse_args(arguments)
 
     if args.command == "init":
         return run_init(args.root)
@@ -265,6 +357,9 @@ def main() -> int:
 
     if args.command == "show":
         return run_show(args.root, args.record_id)
+
+    if args.command == "doctor":
+        return run_doctor(args.root)
 
     parser.error("Unknown command.")
     return 2

@@ -52,6 +52,25 @@ Initialization creates the local directory structure and an initial personal pro
 
 Existing files are not overwritten.
 
+## Check the environment and workspace
+
+```bash
+resumeforge doctor
+```
+
+The diagnostic command performs read-only checks of:
+
+- The active Python runtime version.
+- Required runtime dependencies.
+- Expected workspace directories.
+- The presence of the initial personal profile.
+- Required JSON Schema files and their validity.
+- Access permissions for directories used by workspace operations.
+
+The Python runtime version is informational. ResumeForge requires Python 3.11 or later.
+
+Diagnostics do not inspect or display personal career records. Filesystem permission results are advisory and cannot guarantee that future write operations will succeed.
+
 ## Validate the workspace
 
 ```bash
@@ -59,6 +78,13 @@ resumeforge validate
 ```
 
 The validator checks the profile, career records, and references between records.
+
+`doctor` and `validate` serve different purposes:
+
+- `doctor` checks the local environment and workspace setup.
+- `validate` checks the integrity of career data and its relationships.
+
+Run both when troubleshooting a workspace.
 
 ## Add career information
 

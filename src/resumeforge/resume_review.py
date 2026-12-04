@@ -1048,8 +1048,9 @@ def record_human_review(
     return report_path, report
 
 
-def _build_parser() -> argparse.ArgumentParser:
+def _build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
+        prog=prog,
         description="Review generated ResumeForge resumes and record human decisions."
     )
     parser.add_argument(
@@ -1101,8 +1102,12 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = _build_parser()
+def main(
+    argv: list[str] | None = None,
+    *,
+    prog: str | None = None,
+) -> int:
+    parser = _build_parser(prog)
     args = parser.parse_args(argv)
 
     try:

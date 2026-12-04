@@ -31,6 +31,7 @@ Rather than maintaining multiple disconnected resumes, ResumeForge separates the
 ## Current capabilities
 
 - Local workspace initialization and validation.
+- Read-only environment and workspace diagnostics.
 - Structured YAML career records and evidence references.
 - Guided record creation and stable record identifiers.
 - JSON Schema validation and cross-record reference checks.
@@ -96,6 +97,16 @@ Initialize your workspace:
 resumeforge init
 ```
 
+Check the local environment and workspace:
+
+```bash
+resumeforge doctor
+```
+
+The diagnostic command checks the active Python runtime, required dependencies, workspace structure, profile presence, JSON Schemas, and directory permissions.
+
+Diagnostics are read-only and do not inspect or display personal career records.
+
 Add career records:
 
 ```bash
@@ -111,11 +122,13 @@ resumeforge list
 resumeforge show EMP-001
 ```
 
-Validate the workspace:
+Validate career data:
 
 ```bash
 resumeforge validate
 ```
+
+Validation checks career records, their schemas, dates, and cross-record references. It is separate from the environment and workspace checks performed by `doctor`.
 
 See [Getting Started](docs/getting-started.md) and the [Career Database Guide](docs/career-database.md).
 

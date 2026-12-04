@@ -13,6 +13,7 @@ WORKFLOW_MODULES = {
     "resume": "resumeforge.resume_generation",
     "review": "resumeforge.resume_review",
     "tailor": "resumeforge.resume_tailoring",
+    "applications": "resumeforge.application_history",
 }
 
 
@@ -130,6 +131,7 @@ def test_cli_forwards_workflow_help(
         assert captured["kwargs"] == {"prog": f"resumeforge {command}"}
     else:
         assert captured["kwargs"] == {}
+
 
 def test_cli_doctor_returns_success_after_init(tmp_path: Path) -> None:
     prepare_workspace(tmp_path)

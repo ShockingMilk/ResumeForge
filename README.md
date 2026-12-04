@@ -15,6 +15,8 @@ Rather than maintaining multiple disconnected resumes, ResumeForge separates the
 - Identify missing information without assuming the user lacks a qualification.
 - Generate tailored resumes for different application environments.
 - Preserve the source records and selections used for each application.
+- Track application status, events, and important dates.
+- Preserve historical application snapshots and verify their integrity.
 - Operate locally without requiring AI or cloud services.
 - Protect personal information by default.
 
@@ -44,6 +46,10 @@ Rather than maintaining multiple disconnected resumes, ResumeForge separates the
 - Output integrity checks and artifact fingerprints.
 - Content-quality warnings and cross-format comparison.
 - Human review decisions tied to generated artifact fingerprints.
+- Application history with independent application IDs.
+- Append-only, hash-linked application event records.
+- Immutable-through-the-CLI snapshots of application inputs and outputs.
+- SHA-256 verification of event history, snapshot manifests, and preserved files.
 - Privacy exclusions and automated GitHub Actions CI.
 
 ## Career record types
@@ -59,24 +65,12 @@ Rather than maintaining multiple disconnected resumes, ResumeForge separates the
 | Volunteer experience | VOL |
 | Evidence | EVD |
 
-## Planned capabilities
-
-| Capability | Stage |
-| --- | --- |
-| Repository foundation and validation | Phase 1 |
-| Master career database | Phase 2 |
-| Job posting import and analysis | Phase 3 |
-| Evidence-based matching | Phase 4 |
-| Resume generation | Phase 5 |
-| Application history and reproducibility | Phase 6 |
-| Optional AI and interactive experience | Phase 7 |
-
 ## Technology
 
 - Python 3.11+
 - YAML for human-editable records
 - JSON Schema for validation
-- pytest for automated testing
+- pytest for automated tests
 - Ruff for code quality
 - GitHub Actions for CI
 - Local filesystem storage
@@ -103,7 +97,7 @@ Check the local environment and workspace:
 resumeforge doctor
 ```
 
-The diagnostic command checks the active Python runtime, required dependencies, workspace structure, profile presence, JSON Schemas, and directory permissions.
+The diagnostic command checks required dependencies, workspace structure, profile presence, JSON Schemas, and directory permissions.
 
 Diagnostics are read-only and do not inspect or display personal career records.
 
@@ -132,6 +126,25 @@ Validation checks career records, their schemas, dates, and cross-record referen
 
 See [Getting Started](docs/getting-started.md) and the [Career Database Guide](docs/career-database.md).
 
+## Application history
+
+Create an application linked to an imported job posting:
+
+```bash
+resumeforge applications create JOB_ID
+```
+
+Track its status and events, preserve the current workflow files, and verify historical snapshots:
+
+```bash
+resumeforge applications list
+resumeforge applications status APP-2026-0001 submitted
+resumeforge applications capture APP-2026-0001
+resumeforge applications verify APP-2026-0001
+```
+
+See the [Phase 6 Application History Guide](docs/phase-6-application-history.md) for the complete workflow and integrity model.
+
 ## Privacy
 
 The public repository is a reusable template, not a place to store personal career information.
@@ -150,6 +163,7 @@ Read [Privacy and Security](docs/privacy-and-security.md) before entering person
 - [Getting Started](docs/getting-started.md)
 - [Development Guide](docs/development.md)
 - [Privacy and Security](docs/privacy-and-security.md)
+- [Application History and Reproducibility](docs/phase-6-application-history.md)
 - [Contributing](CONTRIBUTING.md)
 - [Tailoring](docs/phase-5d-tailoring.md)
 - [Generation Review and Quality Assurance](docs/phase-5e-review.md)
@@ -164,13 +178,10 @@ See [LICENSE](LICENSE) and [LICENSE-DOCS.md](LICENSE-DOCS.md).
 
 ## Project status
 
-ResumeForge Phases 1–5 establish the career database, job analysis,
-evidence-based matching, resume generation, tailoring, and generation review
-workflows.
+Phases 1–5 establish the career database, job analysis, evidence-based matching, resume generation, tailoring, and generation review workflows.
 
-The project is designed as a local-first foundation. Application history,
-reproducibility improvements, and optional AI capabilities remain future work.
+Phase 6 adds application history, append-only events, historical snapshots, and integrity verification.
 
-The public repository contains synthetic examples and reusable templates.
-Personal career records and generated application data belong in a private
-workspace.
+The project is designed as a local-first foundation. Optional AI capabilities remain future work.
+
+The public repository contains synthetic examples and reusable templates. Personal career records and generated application data belong in a private workspace.

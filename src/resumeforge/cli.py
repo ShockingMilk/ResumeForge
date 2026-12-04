@@ -23,6 +23,7 @@ WORKFLOW_MODULES = {
     "resume": "resumeforge.resume_generation",
     "review": "resumeforge.resume_review",
     "tailor": "resumeforge.resume_tailoring",
+    "applications": "resumeforge.application_history",
 }
 
 
@@ -137,6 +138,7 @@ def build_parser() -> argparse.ArgumentParser:
         "resume": "Manage resume profiles, selections, and generation.",
         "review": "Review generated resumes and record human decisions.",
         "tailor": "Review and generate job-tailored resumes.",
+        "applications": "Track applications and preserve historical snapshots.",
     }
 
     for command, help_text in workflow_help.items():
@@ -171,6 +173,7 @@ def run_init(root: Path) -> int:
     print("\nNext step: resumeforge validate")
     return 0
 
+
 def run_doctor(root: Path) -> int:
     """Run read-only application and workspace diagnostics."""
     root = resolve_project_root(root)
@@ -190,6 +193,7 @@ def run_doctor(root: Path) -> int:
     )
 
     return 1 if failures else 0
+
 
 def run_validate(root: Path) -> int:
     """Validate a workspace."""

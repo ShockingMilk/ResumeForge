@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shockingmilk.github.io/ResumeForge/schemas/application.schema.json",
+  "title": "ResumeForge Application",
+  "description": "Private metadata for one job application.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "application_id",
+    "job_id",
+    "title",
+    "company",
+    "location",
+    "url",
+    "status",
+    "created_at",
+    "updated_at",
+    "snapshots",
+    "latest_snapshot_id"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "application_id": {
+      "type": "string",
+      "pattern": "^APP-[0-9]{4}-[0-9]{4}$"
+    },
+    "job_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "title": {
+      "type": "string"
+    },
+    "company": {
+      "type": "string"
+    },
+    "location": {
+      "type": "string"
+    },
+    "url": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "preparing",
+        "submitted",
+        "interviewing",
+        "offer",
+        "accepted",
+        "rejected",
+        "withdrawn",
+        "closed"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "snapshots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "snapshot_id",
+          "captured_at",
+          "file_count",
+          "manifest_sha256"
+        ],
+        "properties": {
+          "snapshot_id": {
+            "type": "string",
+            "pattern": "^SNAP-[0-9]{8}T[0-9]{6}-[a-f0-9]{8}$"
+          },
+          "captured_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "file_count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "manifest_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    },
+    "latest_snapshot_id": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^SNAP-[0-9]{8}T[0-9]{6}-[a-f0-9]{8}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

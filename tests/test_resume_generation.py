@@ -297,6 +297,10 @@ def test_generation_creates_markdown_and_manifest(
     assert manifest["record_count"] == 1
     assert manifest["match_report_reviewed"] is True
     assert manifest["selected_records"][0]["record_id"] == "SKL-001"
+    assert any(
+        "Windows Server" in item
+        for item in manifest["content_inventory"]
+    )
 
 
 def test_generation_does_not_modify_master_record(

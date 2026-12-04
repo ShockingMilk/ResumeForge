@@ -29,6 +29,7 @@ from resumeforge.requirement_prioritization import (
     load_priority_plan,
     validate_priority_plan,
 )
+from resumeforge.resume_document import _document_text_inventory
 from resumeforge.resume_generation import (
     FORMAT_EXTENSIONS,
     ResumeGenerationError,
@@ -763,12 +764,14 @@ def generate_tailored_resume(
                 job_id,
             ).relative_to(project_root)
         ),
+        "source_tailoring_sha256": _sha256(_tailoring_path(project_root, job_id)),
         "source_selection_file": plan["sources"]["selection_file"],
         "source_match_report": plan["sources"]["match_report"],
         "source_priority_plan": plan["sources"]["priority_plan"],
         "source_hashes": {
             key: value for key, value in plan["sources"].items() if key.endswith("_sha256")
         },
+        "content_inventory": _document_text_inventory(document),
         "formats": formats,
         "generated_files": generated_files,
         "included_items": included_items,

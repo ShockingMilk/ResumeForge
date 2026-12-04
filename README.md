@@ -30,17 +30,20 @@ Rather than maintaining multiple disconnected resumes, ResumeForge separates the
 
 ## Current capabilities
 
-- Local workspace initialization.
-- Structured YAML career records.
-- Guided interactive record creation.
-- Automatic stable record identifiers.
-- Record listing and inspection.
-- JSON Schema validation.
-- Duplicate ID detection.
-- Date consistency checks.
-- Cross-record reference validation.
-- Git privacy exclusions.
-- Automated tests and GitHub Actions CI.
+- Local workspace initialization and validation.
+- Structured YAML career records and evidence references.
+- Guided record creation and stable record identifiers.
+- JSON Schema validation and cross-record reference checks.
+- Job posting import and requirement analysis.
+- Evidence-based matching with explicit user review.
+- Approved-content selection for individual applications.
+- Configurable resume profiles and section layouts.
+- Markdown, DOCX, and PDF generation.
+- Reviewable content tailoring with original, suggested, and custom wording.
+- Output integrity checks and artifact fingerprints.
+- Content-quality warnings and cross-format comparison.
+- Human review decisions tied to generated artifact fingerprints.
+- Privacy exclusions and automated GitHub Actions CI.
 
 ## Career record types
 
@@ -136,7 +139,7 @@ Read [Privacy and Security](docs/privacy-and-security.md) before entering person
 - [Privacy and Security](docs/privacy-and-security.md)
 - [Contributing](CONTRIBUTING.md)
 - [Tailoring](docs/phase-5d-tailoring.md)
-- [Review](docs/phase-5e-review.md)
+- [Generation Review and Quality Assurance](docs/phase-5e-review.md)
 
 ## Licensing
 
@@ -148,6 +151,13 @@ See [LICENSE](LICENSE) and [LICENSE-DOCS.md](LICENSE-DOCS.md).
 
 ## Project status
 
-ResumeForge is in active early development.
+ResumeForge Phases 1–5 establish the career database, job analysis,
+evidence-based matching, resume generation, tailoring, and generation review
+workflows.
 
-The foundation and initial career database are implemented. Job posting analysis, matching, and resume generation are planned for subsequent phases.
+The project is designed as a local-first foundation. Application history,
+reproducibility improvements, and optional AI capabilities remain future work.
+
+The public repository contains synthetic examples and reusable templates.
+Personal career records and generated application data belong in a private
+workspace.

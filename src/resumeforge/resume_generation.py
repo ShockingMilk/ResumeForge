@@ -30,6 +30,7 @@ from resumeforge.resume_document import (
     Paragraph,
     ResumeDocument,
     ResumeSection,
+    _document_text_inventory,
 )
 from resumeforge.resume_profiles import (
     DEFAULT_PROFILE_ID,
@@ -1090,6 +1091,7 @@ def generate_resume(
             for item in selected
             if item["verification_status"] == "unverified"
         ],
+        "content_inventory": _document_text_inventory(document),
     }
 
     _write_yaml(

@@ -401,6 +401,11 @@ def test_complete_synthetic_tailoring_workflow(
     assert manifest["master_records_modified"] is False
     assert manifest["excluded_item_ids"]
     assert manifest["included_items"]
+    assert any(
+        "Windows Server" in item
+        for item in manifest["content_inventory"]
+    )
+    assert len(manifest["source_tailoring_sha256"]) == 64
 
     # The unverified synthetic cloud skill must remain identified in warnings.
     assert any("SKL-004" in warning for warning in manifest["warnings"])

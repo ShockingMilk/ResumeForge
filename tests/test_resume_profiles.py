@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import pytest
 
+from resumeforge.initialization import initialize_workspace
 from resumeforge.resume_generation import (
     ResumeGenerationError,
     _apply_profile_section_order,
@@ -18,18 +18,19 @@ from resumeforge.resume_profiles import (
     validate_resume_profile,
 )
 
+
+def _copy_profiles(root: Path) -> None:
+    """Initialize the workspace with bundled resume profiles."""
+    initialize_workspace(root)
+
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PROFILE_SOURCE = PROJECT_ROOT / "config" / "resume_profiles"
 
 
 def _copy_profiles(root: Path) -> None:
-    destination = root / "config" / "resume_profiles"
-
-    shutil.copytree(
-        PROFILE_SOURCE,
-        destination,
-        dirs_exist_ok=True,
-    )
+    """Initialize the workspace with bundled resume profiles."""
+    initialize_workspace(root)
 
 
 def test_all_four_profiles_load(tmp_path: Path) -> None:

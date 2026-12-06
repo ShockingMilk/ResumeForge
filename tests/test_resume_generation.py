@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import pytest
 import yaml
 
+from resumeforge.initialization import initialize_workspace
 from resumeforge.record_store import load_records, save_record
 from resumeforge.resume_generation import (
     ResumeGenerationError,
@@ -26,30 +26,13 @@ def _write_yaml(path: Path, document: dict) -> None:
 
 
 def _copy_profiles(root: Path) -> None:
-    project_root = Path(__file__).resolve().parents[1]
-    source = project_root / "config" / "resume_profiles"
-
-    shutil.copytree(
-        source,
-        root / "config" / "resume_profiles",
-        dirs_exist_ok=True,
-    )
+    """Initialize the workspace with bundled resume profiles."""
+    initialize_workspace(root)
 
 
 def _copy_schemas(root: Path) -> None:
-    """Copy repository schemas into an isolated test workspace."""
-    project_root = Path(__file__).resolve().parents[1]
-    source = project_root / "schemas"
-    destination = root / "schemas"
-
-    if not source.is_dir():
-        raise FileNotFoundError(f"Repository schemas directory not found: {source}")
-
-    shutil.copytree(
-        source,
-        destination,
-        dirs_exist_ok=True,
-    )
+    """Initialize the workspace and install its bundled schemas."""
+    initialize_workspace(root)
 
 
 def _create_skill(
@@ -297,10 +280,7 @@ def test_generation_creates_markdown_and_manifest(
     assert manifest["record_count"] == 1
     assert manifest["match_report_reviewed"] is True
     assert manifest["selected_records"][0]["record_id"] == "SKL-001"
-    assert any(
-        "Windows Server" in item
-        for item in manifest["content_inventory"]
-    )
+    assert any("Windows Server" in item for item in manifest["content_inventory"])
 
 
 def test_generation_does_not_modify_master_record(

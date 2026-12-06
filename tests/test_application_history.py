@@ -1,5 +1,4 @@
 import json
-import shutil
 from pathlib import Path
 
 import pytest
@@ -18,13 +17,9 @@ from resumeforge.cli import run_init
 
 
 def prepare_workspace(tmp_path: Path) -> Path:
-    repository_root = Path(__file__).resolve().parents[1]
-    shutil.copytree(repository_root / "schemas", tmp_path / "schemas")
     run_init(tmp_path)
 
-    posting_directory = (
-        tmp_path / "job-postings" / "incoming" / "systems-admin-12345678"
-    )
+    posting_directory = tmp_path / "job-postings" / "incoming" / "systems-admin-12345678"
     posting_directory.mkdir(parents=True)
     (posting_directory / "source.txt").write_text(
         "Synthetic Systems Administrator posting.",
@@ -113,9 +108,7 @@ def test_create_application_creates_metadata_and_event_log(
     assert application["status"] == "draft"
     assert application["company"] == "Example Systems"
 
-    application_directory = (
-        root / "applications" / application["application_id"]
-    )
+    application_directory = root / "applications" / application["application_id"]
     assert (application_directory / "application.yaml").is_file()
     assert (application_directory / "events.jsonl").is_file()
 
@@ -169,12 +162,7 @@ def test_application_event_is_appended_without_rewriting_history(
 ) -> None:
     root = prepare_workspace(tmp_path)
     application = create_test_application(root)
-    events_path = (
-        root
-        / "applications"
-        / application["application_id"]
-        / "events.jsonl"
-    )
+    events_path = root / "applications" / application["application_id"] / "events.jsonl"
 
     original_lines = events_path.read_text(encoding="utf-8").splitlines()
 
@@ -235,12 +223,7 @@ def test_capture_preserves_posting_and_selected_career_record(
         / "source.txt"
     )
     preserved_record = (
-        snapshot_root
-        / "workspace"
-        / "data"
-        / "career"
-        / "employment"
-        / "emp-001.yaml"
+        snapshot_root / "workspace" / "data" / "career" / "employment" / "emp-001.yaml"
     )
 
     assert preserved_posting.read_text(encoding="utf-8") == (
@@ -303,12 +286,7 @@ def test_event_log_tampering_is_detected(
 ) -> None:
     root = prepare_workspace(tmp_path)
     application = create_test_application(root)
-    events_path = (
-        root
-        / "applications"
-        / application["application_id"]
-        / "events.jsonl"
-    )
+    events_path = root / "applications" / application["application_id"] / "events.jsonl"
 
     event = json.loads(events_path.read_text(encoding="utf-8"))
     event["payload"]["job_id"] = "changed-job-id"
@@ -328,9 +306,7 @@ def test_restricted_selected_record_is_not_snapshotted(
 ) -> None:
     root = prepare_workspace(tmp_path)
     add_synthetic_selection(root)
-    record_path = (
-        root / "data" / "career" / "employment" / "emp-001.yaml"
-    )
+    record_path = root / "data" / "career" / "employment" / "emp-001.yaml"
     record = yaml.safe_load(record_path.read_text(encoding="utf-8"))
     record["privacy"] = "restricted"
     record_path.write_text(

@@ -41,7 +41,7 @@ Application code belongs in `src/resumeforge/`.
 
 Automated tests belong in `tests/`.
 
-Schemas belong in `schemas/`.
+JSON schemas belong in `src/resumeforge/schemas/`. They are packaged with ResumeForge and copied into each initialized workspace.
 
 User documentation belongs in `docs/`.
 

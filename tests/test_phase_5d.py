@@ -16,6 +16,7 @@ from resumeforge.content_refinement import (
     suggest_refinement,
     validate_factual_anchors,
 )
+from resumeforge.initialization import initialize_workspace
 from resumeforge.job_postings import analyze_posting, import_posting
 from resumeforge.matching import match_job
 from resumeforge.requirement_prioritization import create_priority_draft
@@ -66,19 +67,13 @@ def _file_hashes(directory: Path) -> dict[str, str]:
 
 def _copy_synthetic_workspace(destination: Path) -> None:
     """Copy fictional records, schemas, and resume profiles."""
+
+    initialize_workspace(destination)
+
     shutil.copytree(
         FIXTURE_ROOT / "data",
         destination / "data",
-    )
-
-    shutil.copytree(
-        REPOSITORY_ROOT / "schemas",
-        destination / "schemas",
-    )
-
-    shutil.copytree(
-        REPOSITORY_ROOT / "config" / "resume_profiles",
-        destination / "config" / "resume_profiles",
+        dirs_exist_ok=True,
     )
 
 
@@ -401,10 +396,7 @@ def test_complete_synthetic_tailoring_workflow(
     assert manifest["master_records_modified"] is False
     assert manifest["excluded_item_ids"]
     assert manifest["included_items"]
-    assert any(
-        "Windows Server" in item
-        for item in manifest["content_inventory"]
-    )
+    assert any("Windows Server" in item for item in manifest["content_inventory"])
     assert len(manifest["source_tailoring_sha256"]) == 64
 
     # The unverified synthetic cloud skill must remain identified in warnings.

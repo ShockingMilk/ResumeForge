@@ -8,6 +8,7 @@ from pathlib import Path
 
 import yaml
 
+from resumeforge.initialization import initialize_workspace
 from resumeforge.job_postings import analyze_posting, import_posting
 from resumeforge.matching import match_job
 from resumeforge.resume_generation import create_selection_draft, generate_resume
@@ -20,19 +21,12 @@ FIXTURE_ROOT = REPOSITORY_ROOT / "tests" / "fixtures" / "synthetic_career"
 def _copy_synthetic_workspace(destination: Path) -> None:
     """Create an isolated workspace containing only fictional records."""
 
+    initialize_workspace(destination)
+
     shutil.copytree(
         FIXTURE_ROOT / "data",
         destination / "data",
-    )
-
-    shutil.copytree(
-        REPOSITORY_ROOT / "schemas",
-        destination / "schemas",
-    )
-
-    shutil.copytree(
-        REPOSITORY_ROOT / "config" / "resume_profiles",
-        destination / "config" / "resume_profiles",
+        dirs_exist_ok=True,
     )
 
 

@@ -1,4 +1,3 @@
-import shutil
 from pathlib import Path
 
 import pytest
@@ -16,9 +15,6 @@ from resumeforge.validation import validate_workspace
 
 @pytest.fixture
 def workspace(tmp_path: Path) -> Path:
-    project_root = Path(__file__).resolve().parents[1]
-
-    shutil.copytree(project_root / "schemas", tmp_path / "schemas")
     initialize_workspace(tmp_path)
 
     return tmp_path

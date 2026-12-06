@@ -156,19 +156,19 @@ ResumeForge/
 │
 ├── profiles/
 │
-├── schemas/
-│   ├── profile.schema.json
-│   ├── employment.schema.json
-│   ├── achievement.schema.json
-│   ├── education.schema.json
-│   ├── certification.schema.json
-│   ├── skill.schema.json
-│   ├── project.schema.json
-│   ├── volunteer.schema.json
-│   └── evidence.schema.json
-│
 ├── src/
 │   └── resumeforge/
+|       ├── schemas/
+│       |   ├── profile.schema.json
+│       |   ├── employment.schema.json
+│       |   ├── achievement.schema.json
+│       |   ├── education.schema.json
+│       |   ├── certification.schema.json
+│       |   ├── skill.schema.json
+│       |   ├── project.schema.json
+│       |   ├── volunteer.schema.json
+│       |   └── evidence.schema.json
+|       |
 │       ├── __init__.py
 │       ├── __main__.py
 │       ├── cli.py

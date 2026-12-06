@@ -82,21 +82,12 @@ def test_workspace_reports_missing_profile(tmp_path: Path) -> None:
 
 
 def test_initialized_workspace_validates(tmp_path: Path) -> None:
-    project_root = Path(__file__).resolve().parents[1]
-
-    import shutil
-
-    shutil.copytree(project_root / "schemas", tmp_path / "schemas")
     initialize_workspace(tmp_path)
 
     assert validate_workspace(tmp_path) == []
 
 
 def test_workspace_detects_unknown_reference(tmp_path: Path) -> None:
-    import shutil
-
-    project_root = Path(__file__).resolve().parents[1]
-    shutil.copytree(project_root / "schemas", tmp_path / "schemas")
     initialize_workspace(tmp_path)
 
     employment_directory = tmp_path / "data/career/employment"
@@ -129,10 +120,6 @@ notes: ""
 
 
 def test_workspace_detects_reversed_dates(tmp_path: Path) -> None:
-    import shutil
-
-    project_root = Path(__file__).resolve().parents[1]
-    shutil.copytree(project_root / "schemas", tmp_path / "schemas")
     initialize_workspace(tmp_path)
 
     education_directory = tmp_path / "data/career/education"

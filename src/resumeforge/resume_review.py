@@ -45,9 +45,7 @@ def _now() -> str:
 
 
 def _safe_job_id(job_id: str) -> str:
-    if not isinstance(job_id, str) or not re.fullmatch(
-        r"[A-Za-z0-9][A-Za-z0-9._-]*", job_id
-    ):
+    if not isinstance(job_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", job_id):
         raise ResumeReviewError("Invalid job ID.")
     return job_id
 
@@ -63,9 +61,7 @@ def _load_yaml_mapping(path: Path, description: str) -> dict[str, Any]:
     try:
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, yaml.YAMLError) as error:
-        raise ResumeReviewError(
-            f"Could not read {description} {path}: {error}"
-        ) from error
+        raise ResumeReviewError(f"Could not read {description} {path}: {error}") from error
 
     if not isinstance(document, dict):
         raise ResumeReviewError(f"{description} must contain a YAML mapping.")
@@ -94,17 +90,13 @@ def _resolve_workspace_path(
         or ".." in candidate_path.parts
         or ".." in windows_path.parts
     ):
-        raise ResumeReviewError(
-            f"Unsafe manifest path for {description}: {relative_path}"
-        )
+        raise ResumeReviewError(f"Unsafe manifest path for {description}: {relative_path}")
 
     resolved_root = root.resolve()
     resolved_path = (resolved_root / candidate_path).resolve()
 
     if not resolved_path.is_relative_to(resolved_root):
-        raise ResumeReviewError(
-            f"Unsafe manifest path for {description}: {relative_path}"
-        )
+        raise ResumeReviewError(f"Unsafe manifest path for {description}: {relative_path}")
 
     return resolved_path
 
@@ -129,15 +121,10 @@ def _extract_docx(content: bytes) -> str:
         document = Document(io.BytesIO(content))
         paragraphs = [paragraph.text for paragraph in document.paragraphs]
         table_text = [
-            cell.text
-            for table in document.tables
-            for row in table.rows
-            for cell in row.cells
+            cell.text for table in document.tables for row in table.rows for cell in row.cells
         ]
     except Exception as error:
-        raise ResumeReviewError(
-            f"DOCX structure could not be read: {error}"
-        ) from error
+        raise ResumeReviewError(f"DOCX structure could not be read: {error}") from error
 
     return "\n".join((*paragraphs, *table_text))
 
@@ -161,9 +148,7 @@ def _extract_pdf(content: bytes) -> tuple[str, int]:
     except ResumeReviewError:
         raise
     except Exception as error:
-        raise ResumeReviewError(
-            f"PDF structure could not be read: {error}"
-        ) from error
+        raise ResumeReviewError(f"PDF structure could not be read: {error}") from error
 
     return "\n".join(page_text), len(reader.pages)
 
@@ -181,9 +166,7 @@ def _inspect_artifact(
     relative_path = artifact.get("path")
 
     if output_format not in FORMAT_EXTENSIONS:
-        raise ResumeReviewError(
-            f"Unsupported manifest output format: {output_format!r}"
-        )
+        raise ResumeReviewError(f"Unsupported manifest output format: {output_format!r}")
 
     path = _resolve_workspace_path(root, relative_path, "artifact")
 
@@ -212,9 +195,7 @@ def _inspect_artifact(
 
     elif output_format == "docx":
         if not content.startswith(b"PK"):
-            raise ResumeReviewError(
-                f"DOCX file has an invalid ZIP signature: {relative_path}"
-            )
+            raise ResumeReviewError(f"DOCX file has an invalid ZIP signature: {relative_path}")
 
         try:
             with zipfile.ZipFile(io.BytesIO(content)) as archive:
@@ -228,17 +209,13 @@ def _inspect_artifact(
                         f"DOCX package contains a corrupt member: {relative_path}"
                     )
         except zipfile.BadZipFile as error:
-            raise ResumeReviewError(
-                f"DOCX package is corrupt: {relative_path}"
-            ) from error
+            raise ResumeReviewError(f"DOCX package is corrupt: {relative_path}") from error
 
         extracted_text = _extract_docx(content)
 
     else:
         if not content.startswith(b"%PDF-"):
-            raise ResumeReviewError(
-                f"PDF file has an invalid signature: {relative_path}"
-            )
+            raise ResumeReviewError(f"PDF file has an invalid signature: {relative_path}")
 
         extracted_text, page_count = _extract_pdf(content)
 
@@ -246,9 +223,7 @@ def _inspect_artifact(
             raise ResumeReviewError(f"PDF contains no pages: {relative_path}")
 
     if not extracted_text.strip():
-        raise ResumeReviewError(
-            f"No readable text could be extracted from {relative_path}"
-        )
+        raise ResumeReviewError(f"No readable text could be extracted from {relative_path}")
 
     result = {
         "format": output_format,
@@ -360,9 +335,7 @@ def _check_content_inventory(
         }
 
     expected_items = [
-        item.strip()
-        for item in inventory
-        if isinstance(item, str) and _is_meaningful_phrase(item)
+        item.strip() for item in inventory if isinstance(item, str) and _is_meaningful_phrase(item)
     ]
 
     if not expected_items:
@@ -444,10 +417,7 @@ def _load_excluded_text(
     if not excluded_ids:
         return [], None
 
-    if any(
-        not isinstance(item_id, str) or not item_id.strip()
-        for item_id in excluded_ids
-    ):
+    if any(not isinstance(item_id, str) or not item_id.strip() for item_id in excluded_ids):
         return [], "The manifest contains an invalid excluded item ID."
 
     tailoring_file = manifest.get("source_tailoring_file")
@@ -456,15 +426,11 @@ def _load_excluded_text(
     if not isinstance(tailoring_file, str) or not tailoring_file:
         return [], "The manifest does not identify its source tailoring plan."
 
-    if not isinstance(expected_hash, str) or not re.fullmatch(
-        r"[0-9a-f]{64}", expected_hash
-    ):
+    if not isinstance(expected_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
         return [], "The manifest does not contain a valid source tailoring SHA-256."
 
     try:
-        plan_path = _resolve_workspace_path(
-            root, tailoring_file, "source tailoring"
-        )
+        plan_path = _resolve_workspace_path(root, tailoring_file, "source tailoring")
         plan_content = plan_path.read_bytes()
     except (OSError, ResumeReviewError) as error:
         return [], f"Could not read the source tailoring plan: {error}"
@@ -571,6 +537,7 @@ def _check_excluded_content(
         "matches": matches,
     }
 
+
 def _token_set_similarity(first: str, second: str) -> float:
     """Compare shared content while tolerating small renderer differences."""
 
@@ -589,6 +556,7 @@ def _token_set_similarity(first: str, second: str) -> float:
     second_coverage = len(shared_tokens) / len(second_tokens)
 
     return min(first_coverage, second_coverage)
+
 
 def _check_cross_format_consistency(
     artifact_texts: list[tuple[dict[str, Any], str]],
@@ -625,8 +593,7 @@ def _check_cross_format_consistency(
         "check_id": "cross_format_consistency",
         "status": "warning" if failed else "passed",
         "details": (
-            "Extracted content differs between "
-            f"{len(failed)} output comparison(s)."
+            f"Extracted content differs between {len(failed)} output comparison(s)."
             if failed
             else "Generated formats contain substantially consistent extracted text."
         ),
@@ -643,8 +610,7 @@ def _check_generation_warnings(manifest: dict[str, Any]) -> dict[str, Any]:
         normalized = [
             str(warning).strip()
             for warning in warnings
-            if isinstance(warning, (str, int, float))
-            and str(warning).strip()
+            if isinstance(warning, (str, int, float)) and str(warning).strip()
         ]
 
     return {
@@ -663,17 +629,11 @@ def _fingerprint_signature(report: dict[str, Any]) -> tuple[Any, ...]:
     source_manifest = report.get("source_manifest", {})
     artifacts = report.get("artifacts", [])
 
-    source_hash = (
-        source_manifest.get("sha256")
-        if isinstance(source_manifest, dict)
-        else None
-    )
+    source_hash = source_manifest.get("sha256") if isinstance(source_manifest, dict) else None
 
     artifact_hashes = tuple(
         sorted(
-            (item.get("path"), item.get("sha256"))
-            for item in artifacts
-            if isinstance(item, dict)
+            (item.get("path"), item.get("sha256")) for item in artifacts if isinstance(item, dict)
         )
     )
 
@@ -698,9 +658,7 @@ def _save_report(path: Path, report: dict[str, Any]) -> None:
         temporary_path.replace(path)
     except OSError as error:
         temporary_path.unlink(missing_ok=True)
-        raise ResumeReviewError(
-            f"Could not write review report {path}: {error}"
-        ) from error
+        raise ResumeReviewError(f"Could not write review report {path}: {error}") from error
 
 
 def _load_existing_report(path: Path) -> dict[str, Any] | None:
@@ -740,33 +698,24 @@ def review_generation(
     manifest = _load_yaml_mapping(manifest_path, "Generation manifest")
 
     if manifest.get("job_id") != safe_job_id:
-        raise ResumeReviewError(
-            "Manifest job ID does not match the requested job ID."
-        )
+        raise ResumeReviewError("Manifest job ID does not match the requested job ID.")
 
     generated_files = manifest.get("generated_files")
 
     if not isinstance(generated_files, list) or not generated_files:
-        raise ResumeReviewError(
-            "Manifest does not contain a nonempty generated_files list."
-        )
+        raise ResumeReviewError("Manifest does not contain a nonempty generated_files list.")
 
     declared_formats = manifest.get("formats")
 
     if not isinstance(declared_formats, list) or not declared_formats:
-        raise ResumeReviewError(
-            "Manifest does not contain a nonempty formats list."
-        )
+        raise ResumeReviewError("Manifest does not contain a nonempty formats list.")
 
     artifact_formats = [
-        item.get("format") if isinstance(item, dict) else None
-        for item in generated_files
+        item.get("format") if isinstance(item, dict) else None for item in generated_files
     ]
 
     if artifact_formats != declared_formats:
-        raise ResumeReviewError(
-            "Manifest formats do not match the formats in generated_files."
-        )
+        raise ResumeReviewError("Manifest formats do not match the formats in generated_files.")
 
     artifacts: list[dict[str, Any]] = []
     artifact_texts: list[tuple[dict[str, Any], str]] = []
@@ -786,8 +735,7 @@ def review_generation(
             "check_id": "output_integrity",
             "status": "passed",
             "details": (
-                "All generated artifacts exist, are nonempty, and have "
-                "valid readable structures."
+                "All generated artifacts exist, are nonempty, and have valid readable structures."
             ),
         },
         {
@@ -807,9 +755,7 @@ def review_generation(
         _check_generation_warnings(manifest),
     ]
 
-    warning_checks = [
-        check for check in checks if check.get("status") == "warning"
-    ]
+    warning_checks = [check for check in checks if check.get("status") == "warning"]
 
     report = {
         "review_version": 2,
@@ -835,10 +781,7 @@ def review_generation(
                 if check.get("status") in {"warning", "not_evaluated"}
             ],
             *[
-                (
-                    f"Expected content missing from {item['path']}: "
-                    f"{item['expected_text']}"
-                )
+                (f"Expected content missing from {item['path']}: {item['expected_text']}")
                 for check in checks
                 if check.get("check_id") == "expected_content_coverage"
                 for item in check.get("missing_content", [])
@@ -899,30 +842,22 @@ def _current_fingerprints(
     """Recompute manifest and artifact hashes before recording a decision."""
 
     output_directory = root / "output" / "resumes" / job_id
-    manifest_path = output_directory / MANIFEST_NAMES[
-        "tailored" if tailored else "standard"
-    ]
+    manifest_path = output_directory / MANIFEST_NAMES["tailored" if tailored else "standard"]
 
     try:
         manifest_content = manifest_path.read_bytes()
     except OSError as error:
-        raise ResumeReviewError(
-            f"Could not read generation manifest: {error}"
-        ) from error
+        raise ResumeReviewError(f"Could not read generation manifest: {error}") from error
 
     manifest = _load_yaml_mapping(manifest_path, "Generation manifest")
 
     if manifest.get("job_id") != job_id:
-        raise ResumeReviewError(
-            "Manifest job ID does not match the requested job ID."
-        )
+        raise ResumeReviewError("Manifest job ID does not match the requested job ID.")
 
     generated_files = manifest.get("generated_files")
 
     if not isinstance(generated_files, list) or not generated_files:
-        raise ResumeReviewError(
-            "Manifest does not contain generated output files."
-        )
+        raise ResumeReviewError("Manifest does not contain generated output files.")
 
     artifacts: list[dict[str, str]] = []
 
@@ -961,9 +896,7 @@ def record_human_review(
     safe_job_id = _safe_job_id(job_id)
 
     if not isinstance(decision, str) or decision not in HUMAN_DECISIONS:
-        raise ResumeReviewError(
-            "Decision must be one of: " + ", ".join(sorted(HUMAN_DECISIONS))
-        )
+        raise ResumeReviewError("Decision must be one of: " + ", ".join(sorted(HUMAN_DECISIONS)))
 
     if not isinstance(reviewer, str) or not reviewer.strip():
         raise ResumeReviewError("A reviewer name or identifier is required.")
@@ -972,37 +905,21 @@ def record_human_review(
         raise ResumeReviewError("Review notes must be text.")
 
     project_root = Path(root).expanduser().resolve()
-    report_path = (
-        project_root
-        / "output"
-        / "resumes"
-        / safe_job_id
-        / REVIEW_REPORT_NAME
-    )
+    report_path = project_root / "output" / "resumes" / safe_job_id / REVIEW_REPORT_NAME
 
     report = _load_yaml_mapping(report_path, "Review report")
 
     if report.get("job_id") != safe_job_id:
-        raise ResumeReviewError(
-            "Review report job ID does not match the requested job ID."
-        )
+        raise ResumeReviewError("Review report job ID does not match the requested job ID.")
 
-    if report.get("generation_type") != (
-        "tailored" if tailored else "standard"
-    ):
-        raise ResumeReviewError(
-            "Review report generation type does not match the requested type."
-        )
+    if report.get("generation_type") != ("tailored" if tailored else "standard"):
+        raise ResumeReviewError("Review report generation type does not match the requested type.")
 
     report_manifest = report.get("source_manifest")
     report_artifacts = report.get("artifacts", [])
 
-    if not isinstance(report_manifest, dict) or not isinstance(
-        report_artifacts, list
-    ):
-        raise ResumeReviewError(
-            "Review report is missing its source fingerprints."
-        )
+    if not isinstance(report_manifest, dict) or not isinstance(report_artifacts, list):
+        raise ResumeReviewError("Review report is missing its source fingerprints.")
 
     current = _current_fingerprints(
         project_root,
@@ -1013,12 +930,7 @@ def record_human_review(
     report_signature = _fingerprint_signature(report)
     current_signature = (
         current["source_manifest"]["sha256"],
-        tuple(
-            sorted(
-                (item["path"], item["sha256"])
-                for item in current["artifacts"]
-            )
-        ),
+        tuple(sorted((item["path"], item["sha256"]) for item in current["artifacts"])),
     )
 
     if report_signature != current_signature:
@@ -1050,8 +962,7 @@ def record_human_review(
 
 def _build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog=prog,
-        description="Review generated ResumeForge resumes and record human decisions."
+        prog=prog, description="Review generated ResumeForge resumes and record human decisions."
     )
     parser.add_argument(
         "--root",

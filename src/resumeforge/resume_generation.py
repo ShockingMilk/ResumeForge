@@ -8,6 +8,7 @@ records.
 Resume content is assembled into a format-independent ResumeDocument.
 Markdown, DOCX, and PDF renderers consume that same document model.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -234,8 +235,7 @@ def generate_resume(
 
 def _build_parser(prog: str | None = None) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog=prog,
-        description="Create approved, job-specific ResumeForge resumes."
+        prog=prog, description="Create approved, job-specific ResumeForge resumes."
     )
 
     parser.add_argument(

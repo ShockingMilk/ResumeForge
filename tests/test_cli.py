@@ -1,4 +1,3 @@
-import shutil
 from pathlib import Path
 
 import pytest
@@ -18,11 +17,7 @@ WORKFLOW_MODULES = {
 
 
 def prepare_workspace(tmp_path: Path) -> Path:
-    project_root = Path(__file__).resolve().parents[1]
-
-    shutil.copytree(project_root / "schemas", tmp_path / "schemas")
     run_init(tmp_path)
-
     return tmp_path
 
 

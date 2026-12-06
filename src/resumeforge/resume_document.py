@@ -182,7 +182,6 @@ def render_markdown_document(document: ResumeDocument) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-
 def document_text_inventory(document: ResumeDocument) -> list[str]:
     """Collect authored text from the exact document model being rendered.
 
@@ -206,11 +205,7 @@ def document_text_inventory(document: ResumeDocument) -> list[str]:
             elif isinstance(block, BulletList):
                 inventory.extend(block.items)
 
-    return [
-        value.strip()
-        for value in inventory
-        if isinstance(value, str) and value.strip()
-    ]
+    return [value.strip() for value in inventory if isinstance(value, str) and value.strip()]
 
 
 def _document_text_inventory(document: ResumeDocument) -> list[str]:

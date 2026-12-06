@@ -117,9 +117,8 @@ def _matching_information(
             continue
 
         requirement_id = requirement.get("requirement_id")
-        requirement_classification = (
-            requirement.get("match_classification")
-            or requirement.get("classification")
+        requirement_classification = requirement.get("match_classification") or requirement.get(
+            "classification"
         )
 
         matches = requirement.get("matches", [])
@@ -174,14 +173,10 @@ def create_selection_draft(
     report = _load_yaml(report_path)
 
     if report.get("job_id") != job_id:
-        raise ResumeGenerationError(
-            "The match report job_id does not match the requested job."
-        )
+        raise ResumeGenerationError("The match report job_id does not match the requested job.")
 
     if not isinstance(report.get("requirements"), list):
-        raise ResumeGenerationError(
-            "Match report has no valid requirements list."
-        )
+        raise ResumeGenerationError("Match report has no valid requirements list.")
 
     career_records = _load_career_records(project_root)
     matching_info = _matching_information(report)
@@ -254,9 +249,7 @@ def load_selection(root: Path, job_id: str) -> dict[str, Any]:
     selection = _load_yaml(path)
 
     if not isinstance(selection, dict):
-        raise ResumeGenerationError(
-            f"Invalid selection document for job: {job_id}"
-        )
+        raise ResumeGenerationError(f"Invalid selection document for job: {job_id}")
 
     stored_job_id = selection.get("job_id")
 
@@ -296,41 +289,29 @@ def _approved_records(
 
     for item in selection_records:
         if not isinstance(item, dict):
-            raise ResumeGenerationError(
-                "Each selection record must be a mapping."
-            )
+            raise ResumeGenerationError("Each selection record must be a mapping.")
 
         record_id = item.get("record_id")
         decision = item.get("decision")
 
         if not isinstance(record_id, str) or not record_id:
-            raise ResumeGenerationError(
-                "A selection record has no record_id."
-            )
+            raise ResumeGenerationError("A selection record has no record_id.")
 
         if record_id in seen_ids:
-            raise ResumeGenerationError(
-                f"Duplicate record in selection: {record_id}"
-            )
+            raise ResumeGenerationError(f"Duplicate record in selection: {record_id}")
         seen_ids.add(record_id)
 
         if decision not in DECISIONS:
-            raise ResumeGenerationError(
-                f"Invalid decision for {record_id}: {decision!r}"
-            )
+            raise ResumeGenerationError(f"Invalid decision for {record_id}: {decision!r}")
 
         if decision == "pending":
-            raise ResumeGenerationError(
-                f"Record {record_id} still has a pending decision."
-            )
+            raise ResumeGenerationError(f"Record {record_id} still has a pending decision.")
 
         if decision == "exclude":
             continue
 
         if record_id not in career_records:
-            raise ResumeGenerationError(
-                f"Selected career record no longer exists: {record_id}"
-            )
+            raise ResumeGenerationError(f"Selected career record no longer exists: {record_id}")
 
         current = career_records[record_id]
 
@@ -355,8 +336,6 @@ def _approved_records(
         )
 
     if not selected:
-        raise ResumeGenerationError(
-            "No career records have been approved for inclusion."
-        )
+        raise ResumeGenerationError("No career records have been approved for inclusion.")
 
     return selected

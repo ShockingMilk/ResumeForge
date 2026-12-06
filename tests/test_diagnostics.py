@@ -1,4 +1,3 @@
-import shutil
 from pathlib import Path
 
 from resumeforge.diagnostics import run_diagnostics
@@ -6,11 +5,7 @@ from resumeforge.initialization import initialize_workspace
 
 
 def prepare_workspace(tmp_path: Path) -> Path:
-    project_root = Path(__file__).resolve().parents[1]
-
-    shutil.copytree(project_root / "schemas", tmp_path / "schemas")
     initialize_workspace(tmp_path)
-
     return tmp_path
 
 
@@ -29,9 +24,7 @@ def test_diagnostics_report_missing_schema(tmp_path: Path) -> None:
 
     results = run_diagnostics(workspace)
 
-    schema_result = next(
-        result for result in results if result.name == "JSON Schemas"
-    )
+    schema_result = next(result for result in results if result.name == "JSON Schemas")
 
     assert schema_result.status == "FAIL"
     assert "skill.schema.json is missing" in schema_result.message
@@ -44,9 +37,7 @@ def test_diagnostics_report_invalid_schema(tmp_path: Path) -> None:
 
     results = run_diagnostics(workspace)
 
-    schema_result = next(
-        result for result in results if result.name == "JSON Schemas"
-    )
+    schema_result = next(result for result in results if result.name == "JSON Schemas")
 
     assert schema_result.status == "FAIL"
     assert "skill.schema.json is invalid" in schema_result.message
@@ -57,9 +48,7 @@ def test_diagnostics_report_missing_workspace(tmp_path: Path) -> None:
 
     results = run_diagnostics(workspace)
 
-    root_result = next(
-        result for result in results if result.name == "Workspace root"
-    )
+    root_result = next(result for result in results if result.name == "Workspace root")
 
     assert root_result.status == "FAIL"
     assert "does not exist" in root_result.message

@@ -57,6 +57,12 @@ resumeforge = "resumeforge.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+resumeforge = [
+    "schemas/*.json",
+    "defaults/resume_profiles/*.yaml",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]

@@ -2,20 +2,30 @@
 Multi-format resume generation from approved career-record selections.
 
 The master career database is authoritative. This module consumes approved,
-job-specific selections and resume profiles without modifying master career
-records.
+job-specific selections and resume profiles without modifying master
+career records.
 
 Resume content is assembled into a format-independent ResumeDocument.
 Markdown, DOCX, and PDF renderers consume that same document model.
+
+Every successful generation also preserves a fingerprinted bundle of the
+exact workspace inputs used to create its output.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import importlib.metadata
+import platform
+import shutil
+import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
 
+from resumeforge import __version__
 from resumeforge.document_renderers import (
     SUPPORTED_FORMATS,
     DocumentRenderError,
@@ -49,7 +59,7 @@ from resumeforge.resume_selection import (
     load_selection,
 )
 
-GENERATION_VERSION = 2
+GENERATION_VERSION = 3
 
 FORMAT_EXTENSIONS = {
     "markdown": ".md",
@@ -85,6 +95,275 @@ def _normalize_output_formats(
     return tuple(normalized)
 
 
+def _sha256_bytes(content: bytes) -> str:
+    """Return the SHA-256 digest of bytes."""
+
+    return hashlib.sha256(content).hexdigest()
+
+
+def _installed_version(distribution: str) -> str | None:
+    """Return an installed package version, or None when unavailable."""
+
+    try:
+        return importlib.metadata.version(distribution)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def _generation_environment(
+    formats: tuple[str, ...],
+) -> dict:
+    """Describe the software environment relevant to generation."""
+
+    renderer_versions = {}
+
+    if "docx" in formats:
+        renderer_versions["python-docx"] = _installed_version("python-docx")
+
+    if "pdf" in formats:
+        renderer_versions["reportlab"] = _installed_version("reportlab")
+
+    return {
+        "resumeforge_version": __version__,
+        "generation_version": GENERATION_VERSION,
+        "python_version": platform.python_version(),
+        "platform": platform.platform(),
+        "pyyaml_version": _installed_version("PyYAML"),
+        "renderer_versions": renderer_versions,
+    }
+
+
+def _generation_input_directory(
+    root: Path,
+    job_id: str,
+    generation_id: str,
+) -> Path:
+    return _output_directory(root, job_id) / "generation-inputs" / generation_id
+
+
+def _relative_workspace_path(
+    root: Path,
+    path: Path,
+) -> Path:
+    """Resolve a source path and reject paths outside the workspace."""
+
+    workspace = root.resolve()
+    candidate = path if path.is_absolute() else workspace / path
+
+    if candidate.is_symlink():
+        raise ResumeGenerationError(f"Generation input cannot be a symbolic link: {candidate}")
+
+    current = candidate.parent
+
+    while current != workspace and workspace in current.parents:
+        if current.is_symlink():
+            raise ResumeGenerationError(
+                f"Generation input path contains a symbolic link: {current}"
+            )
+        current = current.parent
+
+    if workspace.is_symlink():
+        raise ResumeGenerationError("Workspace root cannot be a symbolic link.")
+
+    try:
+        resolved = candidate.resolve(strict=True)
+        relative = resolved.relative_to(workspace)
+    except (OSError, ValueError) as exc:
+        raise ResumeGenerationError(
+            f"Generation input is missing or outside the workspace: {candidate}"
+        ) from exc
+
+    if not resolved.is_file():
+        raise ResumeGenerationError(f"Generation input is not a regular file: {candidate}")
+
+    return relative
+
+
+def _collect_generation_inputs(
+    root: Path,
+    job_id: str,
+    selected: list[dict],
+    profile_path: Path,
+) -> dict[str, Path]:
+    """Collect the exact workspace files used or relevant to generation."""
+
+    sources: dict[str, Path] = {}
+
+    def add_file(path: Path, *, required: bool = False) -> None:
+        if not path.exists():
+            if required:
+                raise ResumeGenerationError(f"Required generation input is missing: {path}")
+            return
+
+        relative = _relative_workspace_path(root, path)
+        sources[relative.as_posix()] = path.resolve()
+
+    def add_directory(directory: Path) -> None:
+        if not directory.exists():
+            return
+
+        if directory.is_symlink():
+            raise ResumeGenerationError(
+                f"Generation input directory cannot be a symbolic link: {directory}"
+            )
+
+        if not directory.is_dir():
+            return
+
+        for path in sorted(directory.rglob("*")):
+            if path.is_symlink():
+                raise ResumeGenerationError(f"Generation input cannot be a symbolic link: {path}")
+
+            if path.is_file():
+                add_file(path, required=True)
+
+    # Preserve the exact selection used to approve the content.
+    add_file(_selection_path(root, job_id), required=True)
+
+    # Preserve the personal profile, when one was available.
+    add_file(
+        root / "data" / "personal" / "profile.yaml",
+    )
+
+    # Preserve the validated resume profile.
+    add_file(profile_path, required=True)
+
+    # Preserve the imported job posting and its source material.
+    add_directory(root / "job-postings" / "incoming" / job_id)
+
+    # Preserve the job analysis and matching decisions.
+    workflow_files = (
+        root / "job-postings" / "analyzed" / f"{job_id}.yaml",
+        root / "job-postings" / "matches" / f"{job_id}.yaml",
+        root / "job-postings" / "priorities" / f"{job_id}.yaml",
+        root / "job-postings" / "tailoring" / f"{job_id}.yaml",
+        root / "output" / "resumes" / job_id / "review-report.yaml",
+    )
+
+    for path in workflow_files:
+        add_file(path)
+
+    # Preserve the actual career-record files resolved by _approved_records.
+    for item in selected:
+        source_path = item.get("path")
+
+        if not isinstance(source_path, Path):
+            raise ResumeGenerationError(
+                f"Selected record {item.get('record_id')} has no valid source path."
+            )
+
+        add_file(source_path, required=True)
+
+    if not sources:
+        raise ResumeGenerationError("No generation inputs were found to preserve.")
+
+    return sources
+
+
+def _create_generation_bundle(
+    root: Path,
+    job_id: str,
+    selected: list[dict],
+    profile_path: Path,
+    formats: tuple[str, ...],
+    generated_at: str,
+) -> dict:
+    """Preserve generation inputs and return their manifest reference."""
+
+    generation_id = (
+        "GEN-" + datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
+    )
+
+    bundle_directory = _generation_input_directory(
+        root,
+        job_id,
+        generation_id,
+    )
+
+    sources = _collect_generation_inputs(
+        root,
+        job_id,
+        selected,
+        profile_path,
+    )
+
+    bundle_directory.parent.mkdir(parents=True, exist_ok=True)
+
+    try:
+        bundle_directory.mkdir(exist_ok=False)
+    except FileExistsError as exc:
+        raise ResumeGenerationError(f"Generation bundle already exists: {generation_id}") from exc
+
+    entries = []
+
+    try:
+        inputs_directory = bundle_directory / "inputs"
+
+        for source_name, source_path in sorted(sources.items()):
+            relative_source = Path(source_name)
+            destination = inputs_directory / relative_source
+            destination.parent.mkdir(parents=True, exist_ok=True)
+
+            # Read once, then fingerprint and preserve those exact bytes.
+            content = source_path.read_bytes()
+            digest = _sha256_bytes(content)
+
+            destination.write_bytes(content)
+            shutil.copystat(source_path, destination)
+
+            entries.append(
+                {
+                    "source_path": source_name,
+                    "path": (Path("inputs") / relative_source).as_posix(),
+                    "sha256": digest,
+                    "size_bytes": len(content),
+                }
+            )
+
+        manifest = {
+            "bundle_version": 1,
+            "generation_id": generation_id,
+            "job_id": job_id,
+            "generated_at": generated_at,
+            "environment": _generation_environment(formats),
+            "selected_record_ids": [item["record_id"] for item in selected],
+            "input_count": len(entries),
+            "inputs": entries,
+            "integrity": {
+                "algorithm": "sha256",
+                "scope": (
+                    "Each preserved input is fingerprinted by its "
+                    "workspace-relative source path, byte size, "
+                    "and SHA-256 digest."
+                ),
+            },
+        }
+
+        manifest_path = bundle_directory / "manifest.yaml"
+        manifest_bytes = yaml.safe_dump(
+            manifest,
+            sort_keys=False,
+            allow_unicode=True,
+        ).encode("utf-8")
+
+        manifest_path.write_bytes(manifest_bytes)
+
+        relative_directory = bundle_directory.relative_to(root).as_posix()
+        relative_manifest = manifest_path.relative_to(root).as_posix()
+
+        return {
+            "generation_id": generation_id,
+            "directory": relative_directory,
+            "manifest": relative_manifest,
+            "manifest_sha256": _sha256_bytes(manifest_bytes),
+            "input_count": len(entries),
+        }
+
+    except Exception:
+        shutil.rmtree(bundle_directory, ignore_errors=True)
+        raise
+
+
 def generate_resume(
     root: str | Path | None,
     job_id: str,
@@ -92,12 +371,13 @@ def generate_resume(
     profile_id: str = DEFAULT_PROFILE_ID,
     output_formats: tuple[str, ...] | list[str] = ("markdown",),
 ) -> tuple[Path, Path]:
-    """Generate one or more approved resume formats and a manifest.
+    """Generate approved resumes and preserve their exact generation inputs.
 
     The default remains Markdown for compatibility with existing callers.
 
-    The returned resume path is the first requested output. The manifest
-    records every generated file and its format.
+    The returned resume path is the first requested output. The generation
+    manifest records every generated file and references an immutable
+    generation-input bundle.
     """
 
     project_root = _project_root(root)
@@ -159,7 +439,20 @@ def generate_resume(
     except DocumentRenderError as exc:
         raise ResumeGenerationError(str(exc)) from exc
 
+    generated_at = _now()
+
     output_directory.mkdir(parents=True, exist_ok=True)
+
+    # Preserve inputs before writing the generation manifest. Every successful
+    # manifest will therefore reference a completed bundle.
+    generation_bundle = _create_generation_bundle(
+        project_root,
+        job_id,
+        selected,
+        project_root / "config" / "resume_profiles" / f"{profile_id}.yaml",
+        formats,
+        generated_at,
+    )
 
     for output_format, content in rendered_outputs.items():
         _write_bytes(
@@ -187,8 +480,10 @@ def generate_resume(
         for item in selected
     ]
 
+    environment = _generation_environment(formats)
+
     manifest = {
-        "manifest_version": 2,
+        "manifest_version": 3,
         "generation_version": GENERATION_VERSION,
         "job_id": job_id,
         "resume_profile": {
@@ -198,7 +493,7 @@ def generate_resume(
             "section_order": resume_profile["section_order"],
             "enabled_sections": resume_profile["enabled_sections"],
         },
-        "generated_at": _now(),
+        "generated_at": generated_at,
         "source_match_report": selection.get("source_match_report"),
         "source_selection_file": str(
             _selection_path(
@@ -208,10 +503,11 @@ def generate_resume(
         ),
         "selection_status": selection.get("status"),
         "match_report_reviewed": selection.get("match_report_reviewed"),
+        "generation_bundle": generation_bundle,
+        "environment": environment,
         # Retain these original fields for compatibility.
         "output_file": generated_files[0]["path"],
         "format": formats[0] if len(formats) == 1 else "multiple",
-        # New fields describe every generated output.
         "formats": list(formats),
         "generated_files": generated_files,
         "selected_records": selected_records,
@@ -361,6 +657,7 @@ def main(
             if len(requested_formats) > 1:
                 print("Additional formats generated: " + ", ".join(requested_formats[1:]))
             print(f"Manifest generated: {manifest_path}")
+            print(f"Generation inputs preserved: {manifest_path.parent / 'generation-inputs'}")
             return 0
 
         parser.error("Unknown command.")

@@ -128,85 +128,47 @@ ResumeForge/
 │
 ├── config/
 │   ├── settings.yaml
-│   ├── privacy.yaml
-│   └── output_profiles.yaml
+│   └── privacy.yaml
 │
 ├── data/
 │   ├── personal/
-│   │   └── profile.yaml
-│   │
 │   ├── career/
-│   │   ├── employment/
-│   │   ├── achievements/
-│   │   ├── education/
-│   │   ├── certifications/
-│   │   ├── skills/
-│   │   ├── projects/
-│   │   └── volunteer/
-│   │
 │   └── evidence/
 │
 ├── job-postings/
 │   ├── incoming/
-│   └── analyzed/
+│   ├── analyzed/
+│   └── selections/
 │
 ├── applications/
-│
 ├── output/
-│
-├── profiles/
 │
 ├── src/
 │   └── resumeforge/
-|       ├── schemas/
-│       |   ├── profile.schema.json
-│       |   ├── employment.schema.json
-│       |   ├── achievement.schema.json
-│       |   ├── education.schema.json
-│       |   ├── certification.schema.json
-│       |   ├── skill.schema.json
-│       |   ├── project.schema.json
-│       |   ├── volunteer.schema.json
-│       |   └── evidence.schema.json
-|       |
+│       ├── defaults/
+│       │   └── resume_profiles/
+│       ├── schemas/
 │       ├── __init__.py
 │       ├── __main__.py
 │       ├── cli.py
 │       ├── initialization.py
 │       ├── paths.py
-│       ├── validation.py
-│       ├── records.py
-│       └── record_store.py
-│
-├── templates/
+│       └── ...
 │
 ├── tests/
-│   ├── fixtures/
-│   ├── unit/
-│   ├── integration/
-│   ├── test_cli.py
-│   ├── test_initialization.py
-│   ├── test_validation.py
-│   └── test_records.py
-│
 ├── docs/
-│   ├── architecture.md
-│   ├── career-database.md
-│   ├── data-model.md
-│   ├── getting-started.md
-│   ├── development.md
-│   └── privacy-and-security.md
-│
 ├── scripts/
 ├── .gitignore
 ├── CONTRIBUTING.md
 ├── LICENSE
 ├── LICENSE-DOCS.md
-├── README.md
 └── pyproject.toml
 ```
 
-The repository structure is expected to evolve as functionality is added.
+The Python package contains the default schemas and resume profiles. Workspace initialization copies these defaults into the user's workspace when they are missing, while preserving existing user files.
+
+Personal career data, application history, generation bundles, and generated documents belong in the user's private workspace. They must not be committed to the public template repository.
+```
 
 ## 5. Career Database
 
@@ -430,78 +392,103 @@ No universal resume page limit should be hardcoded into the core generator.
 
 ## 10. Application History and Reproducibility
 
-### Planned component
+### Implemented component
 
-Each application should preserve its own history.
+Each application has its own record, append-only event history, and independently captured snapshots.
 
-Example:
+Application history is separate from the master career database. A later change to a career record must not rewrite the inputs used to generate an earlier application document.
+
+Resume generation creates a generation-input bundle containing copies of the input files collected for that generation. Its manifest records:
+
+- Generation identifier and job identifier.
+- Generation timestamp and generator version.
+- ResumeForge and Python versions.
+- Platform and relevant dependency versions.
+- Selected career-record identifiers.
+- Preserved input paths, sizes, and SHA-256 fingerprints.
+
+Generated artifacts are recorded in the generation manifest.
+
+An application snapshot archives the generation manifest, generation-input bundle, generated artifacts, and relevant workflow files. Its own manifest fingerprints the archived files. Application events record snapshot creation and the snapshot manifest fingerprint.
+
+The resulting relationship is:
 
 ```text
-applications/
-└── 2026/
-    └── APP-001/
-        ├── job-posting.md
-        ├── requirements.yaml
-        ├── matching-report.yaml
-        ├── selections.yaml
-        ├── resume-manifest.yaml
-        ├── resume.docx
-        ├── resume.pdf
-        └── review.md
+Master career records
+        |
+        v
+Approved selection and workflow decisions
+        |
+        v
+Generation-input bundle
+        |
+        v
+Generated resume and generation manifest
+        |
+        v
+Application snapshot
+        |
+        v
+Inspection and integrity verification
 ```
 
-A resume manifest should record:
+This design provides three distinct capabilities:
 
-- Application ID.
-- Original job posting reference.
-- Job posting revision.
-- Career database Git commit.
-- Selected record IDs.
-- Output profile and version.
-- Generator version.
-- Generation timestamp.
-- Human approval status.
+1. **Artifact recovery:** recover the exact generated files stored in a snapshot.
+2. **Input recovery:** inspect and recover the exact input files stored in the generation bundle.
+3. **Regeneration support:** use the preserved inputs and environment information to attempt another generation.
 
-This allows the user to understand which information was used to produce a particular application document.
+Regeneration is not guaranteed to produce byte-identical output. Rendering libraries, operating systems, dependency versions, timestamps, and generated document metadata can affect the resulting bytes.
+
+The integrity manifests detect changes to preserved files. They do not prove authorship, factual correctness, or approval.
 
 ## 11. Command-Line Interface
 
 The CLI is the initial user interface.
 
-### Implemented commands
+### Implemented top-level commands
 
 ```bash
 resumeforge init
 resumeforge validate
-
-resumeforge add employment
-resumeforge add achievement
-resumeforge add education
-resumeforge add certification
-resumeforge add skill
-resumeforge add project
-resumeforge add volunteer
-resumeforge add evidence
-
+resumeforge doctor
+resumeforge add
 resumeforge list
-resumeforge list employment
-
-resumeforge show EMP-001
+resumeforge show
+resumeforge jobs
+resumeforge matching
+resumeforge priorities
+resumeforge resume
+resumeforge review
+resumeforge tailor
+resumeforge applications
 ```
 
-### Planned commands
+Commands that operate on a workspace accept `--root` to identify the workspace directory.
+
+### Application history commands
 
 ```bash
-resumeforge edit EMP-001
-resumeforge archive EMP-001
-resumeforge import-job ./job.txt
-resumeforge analyze-job APP-001
-resumeforge match APP-001
-resumeforge review APP-001
-resumeforge generate APP-001 --profile usajobs
+resumeforge applications --root . create JOB_ID
+resumeforge applications --root . list
+resumeforge applications --root . show APPLICATION_ID
+resumeforge applications --root . status APPLICATION_ID STATUS
+resumeforge applications --root . event APPLICATION_ID --type EVENT_TYPE
+resumeforge applications --root . capture APPLICATION_ID
+resumeforge applications --root . inspect APPLICATION_ID SNAPSHOT_ID
+resumeforge applications --root . verify APPLICATION_ID
 ```
 
-The CLI should remain usable independently of any future graphical interface.
+### Resume generation commands
+
+```bash
+resumeforge resume --root . profiles
+resumeforge resume --root . draft JOB_ID
+resumeforge resume --root . show JOB_ID
+resumeforge resume --root . generate JOB_ID --format markdown
+```
+
+The CLI should remain usable independently of any future graphical interface. Use `--help` on a command or subcommand to inspect its current arguments and options.
 
 ## 12. AI Integration
 
@@ -613,14 +600,14 @@ Tests should not require real personal information.
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Repository foundation, packaging, validation, CI, privacy | Implemented |
-| 2 | Master career database and record management | Implemented for initial testing |
-| 3 | Job posting import and requirement analysis | Planned |
-| 4 | Evidence-based qualification matching | Planned |
-| 5 | Resume generation and output profiles | Planned |
-| 6 | Application history and reproducibility | Planned |
+| 2 | Master career database and record management | Implemented for initial use |
+| 3 | Job posting import and requirement analysis | Implemented for initial workflows |
+| 4 | Evidence-based qualification matching | Implemented for initial workflows |
+| 5 | Resume generation, output profiles, tailoring, and review | Implemented for initial workflows |
+| 6 | Application history, generation-time preservation, and integrity verification | Implemented for initial workflows |
 | 7 | Optional AI and interactive experience | Planned |
 
-Each phase should produce a usable, independently testable increment.
+Each phase should produce a usable, independently testable increment. Status describes the implemented project scope, not a claim that every possible enhancement or future capability is complete.
 
 ## 16. Architectural Decisions
 

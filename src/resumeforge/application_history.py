@@ -32,6 +32,7 @@ from resumeforge.application_models import (
 )
 from resumeforge.application_snapshots import (
     capture_application,
+    inspect_snapshot,
     verify_application,
 )
 
@@ -402,6 +403,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Optional note describing this snapshot.",
     )
 
+    inspect_parser = commands.add_parser(
+        "inspect",
+        help="Display the contents and metadata of a preserved snapshot.",
+    )
+    inspect_parser.add_argument("application_id")
+    inspect_parser.add_argument("snapshot_id")
+
     verify_parser = commands.add_parser(
         "verify",
         help="Verify application events and snapshot integrity.",
@@ -458,6 +466,95 @@ def _show_application(
 
         for issue in issues:
             print(f"  WARNING: {issue}")
+
+    return 0
+
+
+def _inspect_snapshot(
+    root: Path,
+    application_id: str,
+    snapshot_id: str,
+) -> int:
+    """Display the contents and provenance of one preserved snapshot."""
+    result = inspect_snapshot(
+        root,
+        application_id,
+        snapshot_id,
+    )
+
+    print(f"Application: {result['application_id']}")
+    print(f"Job: {result['job_id']}")
+    print(f"Snapshot: {result['snapshot_id']}")
+    print(f"Captured: {result.get('captured_at') or '(unknown)'}")
+    print(f"Files preserved: {result.get('file_count', 0)}")
+    print(f"Manifest SHA-256: {result.get('manifest_sha256', '(unknown)')}")
+
+    environment = result.get("environment", {})
+    if isinstance(environment, dict):
+        print("\nCapture environment:")
+        print(f"  ResumeForge: {environment.get('resumeforge_version') or '(unknown)'}")
+        print(f"  Python: {environment.get('python_version') or '(unknown)'}")
+        print(f"  Platform: {environment.get('platform') or '(unknown)'}")
+
+        generation_environment = environment.get("generation")
+        if isinstance(generation_environment, dict):
+            print("\nGeneration environment:")
+            print(
+                yaml.safe_dump(
+                    generation_environment,
+                    sort_keys=False,
+                    allow_unicode=True,
+                ),
+                end="",
+            )
+
+    selected_ids = result.get("selected_record_ids", [])
+    print("\nSelected career records:")
+    if selected_ids:
+        for record_id in selected_ids:
+            print(f"  - {record_id}")
+    else:
+        print("  None recorded.")
+
+    bundle = result.get("generation_bundle")
+    print("\nGeneration input bundle:")
+    if isinstance(bundle, dict):
+        manifest_path = bundle.get("manifest", "(unknown)")
+        directory = (
+            str(Path(manifest_path).parent)
+            if manifest_path != "(unknown)"
+            else "(unknown)"
+        )
+
+        print(f"  ID: {bundle.get('generation_id', '(unknown)')}")
+        print(f"  Directory: {directory}")
+        print(f"  Manifest: {manifest_path}")
+        print(f"  Input count: {bundle.get('input_count', '(unknown)')}")
+        print(f"  SHA-256: {bundle.get('manifest_sha256', '(unknown)')}")
+    else:
+        print("  Not recorded in this snapshot.")
+
+    generated_files = result.get("generated_files", [])
+    print("\nGenerated artifacts:")
+    if generated_files:
+        for item in generated_files:
+            print(f"  {item.get('format', 'unknown')}: {item.get('path', '(unknown path)')}")
+    else:
+        print("  No generated artifacts recorded.")
+
+    print("\nPreserved files:")
+    for entry in result.get("files", []):
+        print(f"  {entry['path']} ({entry.get('size_bytes', '?')} bytes)")
+
+    note = result.get("note")
+    if note:
+        print(f"\nSnapshot note: {note}")
+
+    print("\nIntegrity:")
+    print(
+        "  Inspection completed. Run 'applications verify' "
+        "to check all stored hashes and event history."
+    )
 
     return 0
 
@@ -538,6 +635,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Files preserved: {snapshot['file_count']}")
             print(f"Manifest SHA-256: {snapshot['manifest_sha256']}")
             return 0
+
+        if args.command == "inspect":
+            return _inspect_snapshot(
+                root,
+                args.application_id,
+                args.snapshot_id,
+            )
 
         if args.command == "verify":
             report = verify_application(root, args.application_id)

@@ -14,6 +14,7 @@ from resumeforge.application_history import (
     verify_application,
 )
 from resumeforge.cli import run_init
+from resumeforge.resume_generation import generate_resume
 
 
 def prepare_workspace(tmp_path: Path) -> Path:
@@ -94,6 +95,67 @@ def add_synthetic_selection(root: Path) -> None:
 
 def create_test_application(root: Path) -> dict:
     return create_application(root, "systems-admin-12345678")
+
+
+def generate_and_capture_after_record_change(root: Path) -> dict:
+    """Generate a resume, change a source record, and capture an application."""
+    job_id = "systems-admin-12345678"
+    record_path = root / "data" / "career" / "employment" / "emp-001.yaml"
+
+    add_synthetic_selection(root)
+    original_record = record_path.read_bytes()
+
+    application = create_test_application(root)
+
+    generate_resume(root, job_id)
+
+    changed_record = yaml.safe_load(record_path.read_text(encoding="utf-8"))
+    changed_record["description"] = "Changed after resume generation."
+    record_path.write_text(
+        yaml.safe_dump(changed_record, sort_keys=False),
+        encoding="utf-8",
+    )
+
+    snapshot = capture_application(
+        root,
+        application["application_id"],
+        note="Regression test: source changed after generation.",
+    )
+
+    generation_manifest_path = root / "output" / "resumes" / job_id / "manifest.yaml"
+    generation_manifest = yaml.safe_load(generation_manifest_path.read_text(encoding="utf-8"))
+
+    bundle_reference = generation_manifest["generation_bundle"]
+    bundle_directory = Path(bundle_reference["directory"])
+    if bundle_directory.is_absolute():
+        bundle_directory = bundle_directory.relative_to(root)
+
+    bundle_manifest = yaml.safe_load(
+        (root / bundle_directory / "manifest.yaml").read_text(encoding="utf-8")
+    )
+
+    record_input = next(
+        item
+        for item in bundle_manifest["inputs"]
+        if item["source_path"].endswith("data/career/employment/emp-001.yaml")
+    )
+
+    snapshot_directory = (
+        root
+        / "applications"
+        / application["application_id"]
+        / "snapshots"
+        / snapshot["snapshot_id"]
+    )
+    archived_record = snapshot_directory / "workspace" / bundle_directory / record_input["path"]
+
+    return {
+        "application": application,
+        "snapshot": snapshot,
+        "original_record": original_record,
+        "live_record": record_path,
+        "archived_record": archived_record,
+    }
 
 
 def test_create_application_creates_metadata_and_event_log(
@@ -318,3 +380,43 @@ def test_restricted_selected_record_is_not_snapshotted(
 
     with pytest.raises(ApplicationHistoryError, match="restricted"):
         capture_application(root, application["application_id"])
+
+
+def test_generation_bundle_preserves_original_record_before_snapshot_capture(
+    tmp_path: Path,
+) -> None:
+    root = prepare_workspace(tmp_path)
+
+    result = generate_and_capture_after_record_change(root)
+
+    assert result["live_record"].read_bytes() != result["original_record"]
+    assert result["archived_record"].is_file()
+    assert result["archived_record"].read_bytes() == result["original_record"]
+
+    report = verify_application(
+        root,
+        result["application"]["application_id"],
+    )
+
+    assert report["ok"] is True
+    assert report["snapshot_count"] == 1
+    assert report["verified_snapshot_count"] == 1
+
+
+def test_generation_bundle_tampering_is_detected(
+    tmp_path: Path,
+) -> None:
+    root = prepare_workspace(tmp_path)
+
+    result = generate_and_capture_after_record_change(root)
+
+    archived_record = result["archived_record"]
+    archived_record.write_bytes(archived_record.read_bytes() + b"\n# Tampered after capture\n")
+
+    report = verify_application(
+        root,
+        result["application"]["application_id"],
+    )
+
+    assert report["ok"] is False
+    assert any("hash mismatch" in issue.lower() for issue in report["issues"])

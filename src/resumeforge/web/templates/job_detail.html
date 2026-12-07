@@ -1,0 +1,442 @@
+{% extends "base.html" %}
+
+{% block title %}{{ posting.title }} · Job Workspace{% endblock %}
+
+{% block content %}
+
+<section class="page-heading">
+    <p class="eyebrow">JOB WORKSPACE</p>
+    <h1>{{ posting.title }}</h1>
+    <p class="lead">
+        {{ posting.company or "Company not specified" }}
+        {% if posting.location %} · {{ posting.location }}{% endif %}
+    </p>
+</section>
+
+<section class="panel">
+    <div class="section-heading">
+        <h2>Posting details</h2>
+        <span class="status">
+            {{ posting.analysis_status|replace("_", " ")|title }}
+        </span>
+    </div>
+
+    <dl class="details-grid">
+        <div>
+            <dt>Job ID</dt>
+            <dd class="path-value">{{ posting.job_id }}</dd>
+        </div>
+        <div>
+            <dt>Imported</dt>
+            <dd>{{ posting.imported_at }}</dd>
+        </div>
+        <div>
+            <dt>Original source</dt>
+            <dd>{{ posting.source_file }}</dd>
+        </div>
+        <div>
+            <dt>Source SHA-256</dt>
+            <dd class="path-value">{{ posting.source_sha256 }}</dd>
+        </div>
+    </dl>
+
+    {% if posting.url %}
+        <p>
+            Posting link:
+            <a
+                href="{{ posting.url }}"
+                target="_blank"
+                rel="noopener noreferrer"
+            >{{ posting.url }}</a>
+        </p>
+    {% endif %}
+</section>
+
+<section class="section-block">
+    <div class="section-heading">
+        <div>
+            <h2>Requirement analysis</h2>
+            <p class="muted">
+                Deterministic extraction · Human review required
+            </p>
+        </div>
+
+        {% if not analysis %}
+            <form method="post" action="/jobs/{{ posting.job_id }}/analyze">
+                <button class="button button-primary" type="submit">
+                    Analyze posting
+                </button>
+            </form>
+        {% endif %}
+    </div>
+
+    {% if analysis_error %}
+        <div class="notice notice-error">{{ analysis_error }}</div>
+
+    {% elif analysis %}
+        <div class="notice notice-warning">
+            <strong>
+                {% if analysis.analysis_status == "reviewed" %}
+                    Analysis reviewed.
+                {% else %}
+                    Draft — needs review.
+                {% endif %}
+            </strong>
+            Extracted requirements are suggestions, not verified qualifications.
+            Review their wording, classification, category, and tags before
+            using this analysis for matching.
+        </div>
+
+        <section class="panel">
+            <div class="details-grid">
+                <div>
+                    <dt>Analysis method</dt>
+                    <dd>{{ analysis.analysis_method }}</dd>
+                </div>
+                <div>
+                    <dt>Requirements extracted</dt>
+                    <dd>{{ analysis.requirement_count }}</dd>
+                </div>
+                <div>
+                    <dt>Analysis status</dt>
+                    <dd>
+                        {{ analysis.analysis_status|replace("_", " ")|title }}
+                    </dd>
+                </div>
+            </div>
+        </section>
+
+        {% if analysis.review_instructions %}
+            <div class="notice">
+                {{ analysis.review_instructions }}
+            </div>
+        {% endif %}
+
+        {% if analysis.requirements %}
+            <div class="requirement-list">
+                {% for requirement in analysis.requirements %}
+                    <article class="panel requirement-card">
+                        <div class="section-heading">
+                            <strong>{{ requirement.requirement_id }}</strong>
+                            <span class="status status-warning">
+                                {{ requirement.review_status|replace("_", " ")|title }}
+                            </span>
+                        </div>
+
+                        <p class="requirement-text">
+                            {{ requirement.text }}
+                        </p>
+
+                        <dl class="details-grid">
+                            <div>
+                                <dt>Classification</dt>
+                                <dd>{{ requirement.classification }}</dd>
+                            </div>
+                            <div>
+                                <dt>Category</dt>
+                                <dd>{{ requirement.category }}</dd>
+                            </div>
+                            <div>
+                                <dt>Source section</dt>
+                                <dd>
+                                    {{ requirement.source_section or "Not identified" }}
+                                </dd>
+                            </div>
+                        </dl>
+
+                        {% if requirement.classification_conflict %}
+                            <p class="notice notice-warning">
+                                The extraction rules identified a possible
+                                classification conflict.
+                            </p>
+                        {% endif %}
+
+                        {% if requirement.categories %}
+                            <p>
+                                <strong>Categories:</strong>
+                                {{ requirement.categories|join(", ") }}
+                            </p>
+                        {% endif %}
+
+                        {% if requirement.skill_tags %}
+                            <p>
+                                <strong>Skill tags:</strong>
+                                {{ requirement.skill_tags|join(", ") }}
+                            </p>
+                        {% endif %}
+
+                        {% if requirement.user_notes %}
+                            <p>
+                                <strong>Review notes:</strong>
+                                {{ requirement.user_notes }}
+                            </p>
+                        {% endif %}
+                    </article>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="empty-state">
+                No likely requirements were extracted from this posting.
+            </p>
+        {% endif %}
+
+    {% else %}
+        <section class="panel empty-state">
+            <h3>Analysis has not been run</h3>
+            <p>
+                Run deterministic extraction to identify likely requirements.
+                You will be able to inspect the resulting draft here.
+            </p>
+        </section>
+    {% endif %}
+</section>
+
+{% if analysis %}
+<section class="section-block">
+    <div class="section-heading">
+        <div>
+            <h2>Career Library matching</h2>
+            <p class="muted">
+                Deterministic comparison · Human review required
+            </p>
+        </div>
+    </div>
+
+    {% if match_error %}
+        <div class="notice notice-error">
+            The existing match report could not be loaded:
+            {{ match_error }}
+        </div>
+    {% endif %}
+
+    {% if not can_match %}
+        <div class="notice notice-warning">
+            Matching is not available yet. The analysis must be marked
+            reviewed, every requirement must be reviewed, all classifications
+            must be valid, and classification conflicts must be resolved.
+            Review the analysis before generating a match report.
+        </div>
+    {% elif not match_report %}
+        <div class="notice">
+            <p>
+                The reviewed requirements can now be compared with your
+                Career Library. Matching identifies potentially relevant
+                records; it does not establish that you meet a requirement.
+            </p>
+
+            <form method="post" action="/jobs/{{ posting.job_id }}/match">
+                <button class="button button-primary" type="submit">
+                    Generate match report
+                </button>
+            </form>
+        </div>
+    {% endif %}
+
+    {% if match_report %}
+        <div class="notice notice-warning">
+            <strong>Match report — needs your review.</strong>
+            These are deterministic suggestions based on your Career Library.
+            They are not verified qualifications, and a missing match is not
+            confirmation that you lack a qualification.
+        </div>
+
+        <section class="panel">
+            <h3>Report summary</h3>
+
+            <dl class="details-grid">
+                <div>
+                    <dt>Total requirements</dt>
+                    <dd>{{ match_report.summary.total }}</dd>
+                </div>
+                <div>
+                    <dt>Strong matches</dt>
+                    <dd>{{ match_report.summary.strong }}</dd>
+                </div>
+                <div>
+                    <dt>Partial matches</dt>
+                    <dd>{{ match_report.summary.partial }}</dd>
+                </div>
+                <div>
+                    <dt>Potential matches</dt>
+                    <dd>{{ match_report.summary.potential }}</dd>
+                </div>
+                <div>
+                    <dt>Insufficient evidence</dt>
+                    <dd>{{ match_report.summary.insufficient }}</dd>
+                </div>
+                <div>
+                    <dt>Review status</dt>
+                    <dd>
+                        {{ match_report.review_status|replace("_", " ")|title }}
+                    </dd>
+                </div>
+            </dl>
+
+            <p class="muted">
+                Matching method: {{ match_report.matching_method }}
+                · Created: {{ match_report.created_at }}
+            </p>
+        </section>
+
+        {% if match_report.requirements %}
+            <div class="requirement-list">
+                {% for result in match_report.requirements %}
+                    <article class="panel requirement-card">
+                        <div class="section-heading">
+                            <strong>{{ result.requirement_id }}</strong>
+                            <span class="status">
+                                {{ result.match_classification|replace("_", " ")|title }}
+                            </span>
+                        </div>
+
+                        <p class="requirement-text">
+                            {{ result.requirement_text }}
+                        </p>
+
+                        <dl class="details-grid">
+                            <div>
+                                <dt>Job classification</dt>
+                                <dd>{{ result.classification }}</dd>
+                            </div>
+                            <div>
+                                <dt>Category</dt>
+                                <dd>{{ result.category }}</dd>
+                            </div>
+                            <div>
+                                <dt>Potential supporting records</dt>
+                                <dd>{{ result.match_count }}</dd>
+                            </div>
+                            <div>
+                                <dt>Assessment</dt>
+                                <dd>
+                                    {{ result.assessment|replace("_", " ")|title }}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt>Your decision</dt>
+                                <dd>
+                                    {{ result.user_decision|replace("_", " ")|title }}
+                                </dd>
+                            </div>
+                        </dl>
+
+                        {% if result.matches %}
+                            <h4>Suggested supporting records</h4>
+
+                            <div class="requirement-list">
+                                {% for match in result.matches %}
+                                    <div class="panel">
+                                        <div class="section-heading">
+                                            <strong>{{ match.title }}</strong>
+                                            <span class="status">
+                                                {{ match.match_classification|replace("_", " ")|title }}
+                                            </span>
+                                        </div>
+
+                                        <p class="muted">
+                                            {{ match.record_type|replace("_", " ")|title }}
+                                            · {{ match.match_score }} points
+                                        </p>
+
+                                        <dl class="details-grid">
+                                            <div>
+                                                <dt>Verification</dt>
+                                                <dd>
+                                                    {{ match.verification_status|replace("_", " ")|title }}
+                                                </dd>
+                                            </div>
+                                            <div>
+                                                <dt>Privacy</dt>
+                                                <dd>
+                                                    {{ match.privacy|replace("_", " ")|title }}
+                                                </dd>
+                                            </div>
+                                        </dl>
+
+                                        {% if match.matched_tags %}
+                                            <p>
+                                                <strong>Matching skill tags:</strong>
+                                                {{ match.matched_tags|join(", ") }}
+                                            </p>
+                                        {% endif %}
+
+                                        {% if match.matched_terms %}
+                                            <p>
+                                                <strong>Matching terms:</strong>
+                                                {{ match.matched_terms|join(", ") }}
+                                            </p>
+                                        {% endif %}
+
+                                        {% if match.evidence_ids %}
+                                            <p>
+                                                <strong>Linked evidence:</strong>
+                                                {{ match.evidence_ids|join(", ") }}
+                                            </p>
+                                        {% endif %}
+
+                                        {% if match.reasons %}
+                                            <ul>
+                                                {% for reason in match.reasons %}
+                                                    <li>{{ reason }}</li>
+                                                {% endfor %}
+                                            </ul>
+                                        {% endif %}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            <p class="empty-state">
+                                No supporting Career Library records were found
+                                for this requirement. This is not confirmation
+                                that you lack the qualification.
+                            </p>
+                        {% endif %}
+                    </article>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="empty-state">
+                The report contains no requirement results.
+            </p>
+        {% endif %}
+
+        {% if can_match %}
+            <section class="panel">
+                <h3>Regenerate match report</h3>
+                <p>
+                    Regeneration replaces the existing report. The current
+                    report will remain unchanged unless you explicitly
+                    authorize replacement below.
+                </p>
+
+                <form method="post" action="/jobs/{{ posting.job_id }}/match">
+                    <label class="checkbox-label">
+                        <input
+                            type="checkbox"
+                            name="overwrite"
+                            value="true"
+                            required
+                        >
+                        I understand that this will replace the existing
+                        match report.
+                    </label>
+
+                    <div class="form-actions">
+                        <button class="button button-secondary" type="submit">
+                            Regenerate match report
+                        </button>
+                    </div>
+                </form>
+            </section>
+        {% endif %}
+    {% endif %}
+</section>
+{% endif %}
+
+<div class="form-actions section-block">
+    <a class="button button-secondary" href="/jobs/">
+        Back to Job Workspace
+    </a>
+</div>
+
+{% endblock %}

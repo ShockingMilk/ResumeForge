@@ -27,6 +27,19 @@ WORKFLOW_MODULES = {
 }
 
 
+def _valid_port(value: str) -> int:
+    """Parse and validate a TCP port number."""
+    try:
+        port = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("Port must be an integer.") from error
+
+    if not 1 <= port <= 65535:
+        raise argparse.ArgumentTypeError("Port must be between 1 and 65535.")
+
+    return port
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the unified command-line argument parser."""
     parser = argparse.ArgumentParser(
@@ -129,6 +142,23 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path.cwd(),
         help="Workspace directory.",
+    )
+
+    web_parser = subparsers.add_parser(
+        "web",
+        help="Start the local ResumeForge web interface.",
+    )
+    web_parser.add_argument(
+        "--root",
+        type=Path,
+        default=Path.cwd(),
+        help="Workspace directory.",
+    )
+    web_parser.add_argument(
+        "--port",
+        type=_valid_port,
+        default=8765,
+        help="Local web server port (default: 8765).",
     )
 
     workflow_help = {
@@ -306,6 +336,7 @@ def run_show(root: Path, record_id: str) -> int:
     print(f"Type: {record_type}")
     print(f"File: {path.relative_to(root)}")
     print()
+
     print(
         yaml.safe_dump(
             record,
@@ -314,6 +345,25 @@ def run_show(root: Path, record_id: str) -> int:
         ),
         end="",
     )
+
+    return 0
+
+
+def run_web(root: Path, port: int) -> int:
+    """Start the optional local web interface."""
+    root = resolve_project_root(root)
+
+    try:
+        from resumeforge.web.app import run_server
+
+        run_server(root, port=port)
+    except ImportError as error:
+        print(
+            "The ResumeForge web interface requires optional dependencies.\n"
+            'Install them with: pip install -e ".[web]"\n'
+            f"Dependency detail: {error}"
+        )
+        return 1
 
     return 0
 
@@ -364,6 +414,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "doctor":
         return run_doctor(args.root)
+
+    if args.command == "web":
+        return run_web(args.root, args.port)
 
     parser.error("Unknown command.")
     return 2

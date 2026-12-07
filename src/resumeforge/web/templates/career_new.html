@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+
+{% block title %}New {{ record_type|replace("_", " ")|title }} · ResumeForge{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <p class="eyebrow">CAREER LIBRARY</p>
+    <h1>New {{ record_type|replace("_", " ")|title }}</h1>
+    <p class="lead">{{ record_description }}. Enter the information you want to preserve in your career record.</p>
+</section>
+
+{% if errors %}
+<div class="notice notice-error">
+    <strong>Please correct the following:</strong>
+    <ul>
+        {% for error in errors %}
+        <li>{{ error }}</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<form class="panel form-panel" method="post">
+    {% for field in fields %}
+    <div class="form-field">
+        <label for="{{ field.key }}">
+            {{ field.label }}
+            {% if field.required %}<span class="required-mark">*</span>{% endif %}
+        </label>
+
+        {% set value = values.get(field.key, field.default if field.default is not none else "") %}
+
+        {% if field.kind == "bool" %}
+        <label class="checkbox-label">
+            <input
+                type="checkbox"
+                id="{{ field.key }}"
+                name="{{ field.key }}"
+                value="true"
+                {% if value|string|lower in ["true", "yes", "on", "1"] %}checked{% endif %}
+            >
+            Yes
+        </label>
+
+        {% elif field.kind == "choice" %}
+        <select id="{{ field.key }}" name="{{ field.key }}" {% if field.required %}required{% endif %}>
+            <option value="">Select an option</option>
+            {% for choice in field.choices %}
+            <option value="{{ choice }}" {% if value|string == choice|string %}selected{% endif %}>
+                {{ choice|replace("_", " ")|title }}
+            </option>
+            {% endfor %}
+        </select>
+
+        {% elif field.kind == "list" %}
+        <textarea
+            id="{{ field.key }}"
+            name="{{ field.key }}"
+            rows="3"
+            placeholder="Separate entries with commas"
+        >{{ value if value is string else value|join(", ") }}</textarea>
+        <small>Separate multiple entries with commas.</small>
+
+        {% elif field.kind == "date" %}
+        <input
+            type="{% if 'YYYY-MM' in field.label %}month{% else %}date{% endif %}"
+            id="{{ field.key }}"
+            name="{{ field.key }}"
+            value="{{ value }}"
+            {% if field.required %}required{% endif %}
+        >
+
+        {% elif field.kind == "number" %}
+        <input
+            type="number"
+            id="{{ field.key }}"
+            name="{{ field.key }}"
+            min="0"
+            step="any"
+            value="{{ value }}"
+            {% if field.required %}required{% endif %}
+        >
+
+        {% else %}
+        <input
+            type="text"
+            id="{{ field.key }}"
+            name="{{ field.key }}"
+            value="{{ value }}"
+            {% if field.required %}required{% endif %}
+        >
+        {% endif %}
+    </div>
+    {% endfor %}
+
+    <p class="form-note">
+        New records are stored as private and unverified by default.
+        You can review and verify information through the existing ResumeForge workflows.
+    </p>
+
+    <div class="form-actions">
+        <button class="button button-primary" type="submit">Save record</button>
+        <a class="button button-secondary" href="/career/">Cancel</a>
+    </div>
+</form>
+{% endblock %}

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Career Library · ResumeForge{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <p class="eyebrow">SOURCE OF TRUTH</p>
+    <h1>Career Library</h1>
+    <p class="lead">Your structured career history and supporting evidence.</p>
+</section>
+
+{% if error %}
+    <div class="notice notice-error">{{ error }}</div>
+{% else %}
+    <section class="panel">
+        <div class="section-heading">
+            <div>
+                <h2>Career records</h2>
+                <p class="muted">{{ records|length }} record(s)</p>
+            </div>
+        </div>
+
+        {% if records %}
+            <div class="record-list">
+                {% for item in records %}
+                    {% set record = item.record %}
+                    {% set title = record.get("name") or record.get("title") or record.get("employer") or record.get("institution") or record.get("credential") or record.get("organization") or record.get("record_id") %}
+                    <a class="record-row" href="/career/{{ record.record_id }}">
+                        <div>
+                            <strong>{{ title }}</strong>
+                            <span class="record-meta">{{ item.record_type|replace("_", " ")|title }}</span>
+                        </div>
+                        <span class="record-id">{{ record.record_id }}</span>
+                    </a>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="empty-state">No career records have been added yet.</p>
+        {% endif %}
+    </section>
+{% endif %}
+
+<section class="section-block">
+    <div class="section-heading">
+        <div>
+            <h2>Add a record</h2>
+            <p class="muted">Choose the type of information you want to add.</p>
+        </div>
+    </div>
+
+    <div class="type-grid">
+        {% for key, definition in record_types.items() %}
+            <a class="type-card" href="/career/new/{{ key }}">
+                <strong>{{ definition.description }}</strong>
+                <span>{{ key|replace("_", " ")|title }}</span>
+            </a>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

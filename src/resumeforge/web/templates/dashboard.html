@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard · ResumeForge{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <p class="eyebrow">LOCAL WORKSPACE</p>
+    <h1>Dashboard</h1>
+    <p class="lead">Your career information, job research, resumes, and applications.</p>
+</section>
+
+<section class="panel">
+    <div class="section-heading">
+        <div>
+            <p class="eyebrow">WORKSPACE STATUS</p>
+            <h2>Workspace</h2>
+        </div>
+        {% if workspace.initialized %}
+            <span class="status status-good">Initialized</span>
+        {% else %}
+            <span class="status status-warning">Needs setup</span>
+        {% endif %}
+    </div>
+
+    <dl class="details-grid">
+        <div>
+            <dt>Workspace location</dt>
+            <dd class="path-value">{{ workspace.root }}</dd>
+        </div>
+        <div>
+            <dt>Career profile</dt>
+            <dd>{{ "Present" if workspace.profile_exists else "Not found" }}</dd>
+        </div>
+        <div>
+            <dt>Record schemas</dt>
+            <dd>{{ "Complete" if workspace.schemas_complete else "Incomplete" }}</dd>
+        </div>
+    </dl>
+
+    {% if not workspace.initialized %}
+        <p class="notice">
+            This directory is not initialized as a ResumeForge workspace.
+            Run <code>resumeforge init</code> from your terminal, then refresh this page.
+        </p>
+    {% elif not workspace.schemas_complete %}
+        <p class="notice">
+            Some record schemas are missing. Run the workspace diagnostics from the CLI
+            before creating or editing records.
+        </p>
+    {% endif %}
+</section>
+
+<section class="section-block">
+    <div class="section-heading">
+        <div>
+            <p class="eyebrow">YOUR WORKFLOW</p>
+            <h2>Workspaces</h2>
+        </div>
+    </div>
+
+    <div class="card-grid">
+        <a class="feature-card" href="/career/">
+            <span class="card-kicker">01 · SOURCE OF TRUTH</span>
+            <h3>Career Library</h3>
+            <p>Review and add employment, achievements, education, skills, projects,
+                certifications, volunteer work, and supporting evidence.</p>
+            <span class="card-link">Open Career Library →</span>
+        </a>
+
+        <a class="feature-card" href="/jobs/">
+            <span class="card-kicker">02 · RESEARCH</span>
+            <h3>Job Workspace</h3>
+            <p>Preserve job postings and inspect deterministic requirement extraction
+                before matching them against your career records.</p>
+            <span class="card-link">Open Job Workspace →</span>
+        </a>
+
+        <div class="feature-card feature-card-muted">
+            <span class="card-kicker">03 · DOCUMENTS</span>
+            <h3>Resume Studio</h3>
+            <p>Resume selection, generation, review, and tailoring workflows.</p>
+            <span class="muted-label">Coming in Phase 7A.4</span>
+        </div>
+
+        <div class="feature-card feature-card-muted">
+            <span class="card-kicker">04 · HISTORY</span>
+            <h3>Application Tracker</h3>
+            <p>Track application status, events, generated documents, and snapshots.</p>
+            <span class="muted-label">Coming in Phase 7A.4</span>
+        </div>
+    </div>
+</section>
+
+<section class="panel privacy-panel">
+    <h2>Privacy and control</h2>
+    <p>
+        ResumeForge is designed to run locally. Career records remain in your workspace.
+        Creating or importing information does not silently rewrite existing career records.
+        Suggestions and generated content remain subject to your review.
+    </p>
+</section>
+{% endblock %}

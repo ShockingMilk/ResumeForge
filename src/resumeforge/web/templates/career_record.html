@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}{{ record.record_id }} · Career Library{% endblock %}
+
+{% block content %}
+
+<section class="page-heading">
+    <p class="eyebrow">CAREER LIBRARY · {{ result.record_type|replace("_", " ")|upper }}</p>
+
+    <h1>{{ record.get("name") or record.get("title") or record.get("employer") or record.get("institution") or record.get("credential") or record.get("organization") or record.record_id }}</h1>
+
+    <p class="lead">{{ record.record_id }}</p>
+</section>
+
+<section class="panel">
+    <div class="section-heading">
+        <h2>Record details</h2>
+
+        <div class="status-group">
+            <span class="status status-warning">{{ record.get("verification_status", "unverified")|title }}</span>
+            <span class="status">{{ record.get("privacy", "private")|title }}</span>
+        </div>
+    </div>
+
+    <dl class="record-details">
+        {% for key, value in record.items() %}
+            {% if key not in ["schema_version", "record_id", "verification_status", "privacy"] %}
+                <div>
+                    <dt>{{ key|replace("_", " ")|title }}</dt>
+
+                    <dd>
+                        {% if value is none %}
+                            <span class="muted">Not provided</span>
+
+                        {% elif value is boolean %}
+                            {{ "Yes" if value else "No" }}
+
+                        {% elif value is sequence and value is not string %}
+                            {% if value %}
+                                <ul>
+                                    {% for item in value %}
+                                        <li>{{ item }}</li>
+                                    {% endfor %}
+                                </ul>
+                            {% else %}
+                                <span class="muted">None</span>
+                            {% endif %}
+
+                        {% elif key == "proficiency" %}
+                            {{ value|replace("_", " ")|title }}
+
+                        {% else %}
+                            {{ value }}
+                        {% endif %}
+                    </dd>
+                </div>
+            {% endif %}
+        {% endfor %}
+    </dl>
+</section>
+
+<div class="form-actions section-block">
+    <a class="button button-secondary" href="/career/">Back to Career Library</a>
+</div>
+
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}Job Workspace · ResumeForge{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <p class="eyebrow">JOB RESEARCH</p>
+    <h1>Job Workspace</h1>
+    <p class="lead">Preserve job descriptions and review their extracted requirements.</p>
+</section>
+
+<div class="section-heading">
+    <div>
+        <h2>Imported postings</h2>
+        <p class="muted">{{ postings|length }} posting(s)</p>
+    </div>
+    <a class="button button-primary" href="/jobs/import">Import a job</a>
+</div>
+
+{% if error %}
+    <div class="notice notice-error">{{ error }}</div>
+{% elif postings %}
+    <section class="panel">
+        <div class="record-list">
+            {% for posting in postings %}
+                <a class="record-row" href="/jobs/{{ posting.job_id }}">
+                    <div>
+                        <strong>{{ posting.title }}</strong>
+                        <span class="record-meta">
+                            {{ posting.company or "Company not specified" }}
+                            {% if posting.location %} · {{ posting.location }}{% endif %}
+                        </span>
+                    </div>
+                    <span class="status">
+                        {{ posting.analysis_status|replace("_", " ")|title }}
+                    </span>
+                </a>
+            {% endfor %}
+        </div>
+    </section>
+{% else %}
+    <section class="panel empty-state">
+        <h2>No job postings yet</h2>
+        <p>Import a job description to preserve it and begin reviewing its requirements.</p>
+        <a class="button button-primary" href="/jobs/import">Import your first job</a>
+    </section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}Import Job · ResumeForge{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <p class="eyebrow">JOB WORKSPACE</p>
+    <h1>Import a job posting</h1>
+    <p class="lead">Paste the job description to preserve its original text in your workspace.</p>
+</section>
+
+{% if errors %}
+    <div class="notice notice-error">
+        <strong>Import could not be completed:</strong>
+        <ul>
+            {% for error in errors %}
+                <li>{{ error }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+{% endif %}
+
+<form class="panel form-panel" method="post">
+    <div class="form-field">
+        <label for="title">Job title <span class="required-mark">*</span></label>
+        <input id="title" name="title" required value="{{ values.get('title', '') }}">
+    </div>
+
+    <div class="form-field">
+        <label for="company">Company</label>
+        <input id="company" name="company" value="{{ values.get('company', '') }}">
+    </div>
+
+    <div class="form-field">
+        <label for="location">Location</label>
+        <input id="location" name="location" value="{{ values.get('location', '') }}">
+    </div>
+
+    <div class="form-field">
+        <label for="url">Posting URL</label>
+        <input id="url" name="url" type="url" value="{{ values.get('url', '') }}">
+    </div>
+
+    <div class="form-field">
+        <label for="pasted_text">Job description <span class="required-mark">*</span></label>
+        <textarea
+            id="pasted_text"
+            name="pasted_text"
+            rows="18"
+            required
+            placeholder="Paste the complete job description here..."
+        >{{ values.get('pasted_text', '') }}</textarea>
+    </div>
+
+    <p class="form-note">
+        ResumeForge preserves the imported source text. Requirement extraction is
+        deterministic and produces a draft for your review; it does not establish
+        that you possess any listed qualification.
+    </p>
+
+    <div class="form-actions">
+        <button class="button button-primary" type="submit">Import posting</button>
+        <a class="button button-secondary" href="/jobs/">Cancel</a>
+    </div>
+</form>
+{% endblock %}

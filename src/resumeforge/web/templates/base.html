@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>{% block title %}ResumeForge{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/app.css') }}">
+</head>
+<body>
+    <header class="site-header">
+        <div class="header-inner">
+            <a class="brand" href="/">ResumeForge</a>
+            <nav aria-label="Main navigation">
+                <a href="/">Dashboard</a>
+                <a href="/career/">Career Library</a>
+                <a href="/jobs/">Job Workspace</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="page-container">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="site-footer">
+        <p>ResumeForge · Local workspace · Your career data stays on this machine</p>
+    </footer>
+</body>
+</html>

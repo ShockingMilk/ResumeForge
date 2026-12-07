@@ -520,11 +520,7 @@ def _inspect_snapshot(
     print("\nGeneration input bundle:")
     if isinstance(bundle, dict):
         manifest_path = bundle.get("manifest", "(unknown)")
-        directory = (
-            str(Path(manifest_path).parent)
-            if manifest_path != "(unknown)"
-            else "(unknown)"
-        )
+        directory = str(Path(manifest_path).parent) if manifest_path != "(unknown)" else "(unknown)"
 
         print(f"  ID: {bundle.get('generation_id', '(unknown)')}")
         print(f"  Directory: {directory}")

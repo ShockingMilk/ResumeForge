@@ -1,5 +1,6 @@
 """Tests for the optional local ResumeForge web interface."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -16,9 +17,18 @@ from resumeforge.web.app import create_app
 
 
 def make_client(root: Path) -> TestClient:
-    """Create a test client for an initialized workspace."""
+    """Create an initialized test client with a valid CSRF token."""
     initialize_workspace(root)
-    return TestClient(create_app(root))
+    client = TestClient(create_app(root))
+
+    response = client.get("/")
+    assert response.status_code == 200
+
+    csrf_token = client.cookies.get("resumeforge_csrf")
+    assert csrf_token
+
+    client.headers["X-CSRF-Token"] = csrf_token
+    return client
 
 
 def _import_job(client: TestClient) -> str:
@@ -223,6 +233,53 @@ def test_career_record_can_be_created_and_viewed(
     assert "Private" in detail.text
 
 
+def test_skill_verification_is_explicit_persistent_and_reversible(
+    tmp_path: Path,
+) -> None:
+    client = make_client(tmp_path)
+    created = create_career_record(tmp_path, "skill", {"name": "Python"})
+    skill_id = created["record"]["record_id"]
+
+    listing = client.get("/career/")
+    detail = client.get(f"/career/{skill_id}")
+    assert "Unverified" in listing.text
+    assert "Unverified" in detail.text
+    assert 'name="verified" value="true"' in detail.text
+
+    browser_form = re.search(
+        r'<form[^>]*method="([^"]+)"[^>]*action="([^"]+)"',
+        detail.text,
+    )
+    assert browser_form is not None
+    method, action = browser_form.groups()
+    assert method.lower() == "post"
+    assert action == f"/career/{skill_id}/verification"
+
+    verified = client.post(
+        action,
+        data={"verified": "true"},
+        follow_redirects=True,
+    )
+    assert verified.status_code == 200
+    assert verified.url.path == f"/career/{skill_id}"
+
+    # A separate request reloads the record from its local YAML file.
+    reloaded = client.get(f"/career/{skill_id}")
+    assert "User Confirmed" in reloaded.text
+    assert 'name="verified" value="false"' in reloaded.text
+    assert "User Confirmed" in client.get("/career/").text
+
+    reversed_decision = client.post(
+        action,
+        data={"verified": "false"},
+        follow_redirects=True,
+    )
+    assert reversed_decision.status_code == 200
+    assert "Unverified" in reversed_decision.text
+    stored = yaml.safe_load(created["path"].read_text(encoding="utf-8"))
+    assert stored["verification_status"] == "unverified"
+
+
 def test_career_record_creation_rejects_invalid_choice(
     tmp_path: Path,
 ) -> None:
@@ -408,7 +465,7 @@ def test_match_report_can_be_generated_displayed_and_explicitly_overwritten(
 
     _mark_job_analysis_reviewed(tmp_path, job_id)
 
-    create_career_record(
+    skill_result = create_career_record(
         tmp_path,
         "skill",
         {
@@ -451,9 +508,36 @@ def test_match_report_can_be_generated_displayed_and_explicitly_overwritten(
     assert detail_after_matching.status_code == 200
     assert "Match report" in detail_after_matching.text
     assert "Report summary" in detail_after_matching.text
-    assert "needs your review" in detail_after_matching.text
+    assert "needs review" in detail_after_matching.text
+    assert "Mark match report reviewed" in detail_after_matching.text
     assert 'name="overwrite"' in detail_after_matching.text
     assert "not verified qualifications" in detail_after_matching.text
+
+    review_response = client.post(
+        f"/jobs/{job_id}/match/review",
+        follow_redirects=False,
+    )
+    assert review_response.status_code == 303
+    assert review_response.headers["location"] == f"/jobs/{job_id}#match-report"
+
+    reviewed_report = yaml.safe_load(report_path.read_text(encoding="utf-8"))
+    assert reviewed_report["review_status"] == "reviewed"
+    assert reviewed_report["reviewed_report_sha256"]
+    skill_record = yaml.safe_load(skill_result["path"].read_text(encoding="utf-8"))
+    assert skill_record["verification_status"] == "unverified"
+    reviewed_detail = client.get(f"/jobs/{job_id}")
+    assert "Match report — reviewed." in reviewed_detail.text
+    assert "You have reviewed this current match report." in reviewed_detail.text
+
+    # Editing report content invalidates the acknowledgment tied to its digest.
+    reviewed_report["summary"]["potential"] += 1
+    report_path.write_text(
+        yaml.safe_dump(reviewed_report, sort_keys=False),
+        encoding="utf-8",
+    )
+    changed_detail = client.get(f"/jobs/{job_id}")
+    assert "Match report — needs review." in changed_detail.text
+    assert "Mark match report reviewed" in changed_detail.text
 
     # An ordinary submission must not replace an existing report.
     rejected_overwrite = client.post(
@@ -463,7 +547,7 @@ def test_match_report_can_be_generated_displayed_and_explicitly_overwritten(
 
     assert rejected_overwrite.status_code == 400
     assert "Match report already exists" in rejected_overwrite.text
-    assert report_path.read_bytes() == original_report_bytes
+    assert yaml.safe_load(report_path.read_text(encoding="utf-8"))["review_status"] == "reviewed"
 
     # Explicit authorization allows regeneration.
     overwrite_response = client.post(
@@ -478,3 +562,5 @@ def test_match_report_can_be_generated_displayed_and_explicitly_overwritten(
 
     assert updated_report["job_id"] == job_id
     assert updated_report["review_status"] == "needs_user_review"
+    assert "reviewed_report_sha256" not in updated_report
+    assert "Match report — needs review." in client.get(f"/jobs/{job_id}").text

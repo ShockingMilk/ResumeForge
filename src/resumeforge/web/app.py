@@ -9,7 +9,11 @@ from fastapi.templating import Jinja2Templates
 
 from resumeforge.paths import resolve_project_root
 from resumeforge.services.workspace import get_workspace_status
-from resumeforge.web.routes import career, jobs
+from resumeforge.web.routes import career, jobs, resumes
+from resumeforge.web.security import (
+    DEFAULT_MAX_BODY_BYTES,
+    RequestSecurityMiddleware,
+)
 
 WEB_DIRECTORY = Path(__file__).resolve().parent
 TEMPLATE_DIRECTORY = WEB_DIRECTORY / "templates"
@@ -30,6 +34,11 @@ def create_app(root: str | Path | None = None) -> FastAPI:
         openapi_url=None,
     )
 
+    app.add_middleware(
+        RequestSecurityMiddleware,
+        max_body_bytes=DEFAULT_MAX_BODY_BYTES,
+    )
+
     templates = Jinja2Templates(directory=str(TEMPLATE_DIRECTORY))
     app.state.workspace_root = project_root
 
@@ -41,6 +50,7 @@ def create_app(root: str | Path | None = None) -> FastAPI:
 
     app.include_router(career.router)
     app.include_router(jobs.router)
+    app.include_router(resumes.router)
 
     @app.get("/", response_class=HTMLResponse)
     async def dashboard(request: Request) -> HTMLResponse:

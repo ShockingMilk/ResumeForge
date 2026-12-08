@@ -1,0 +1,608 @@
+{% extends "base.html" %}
+
+{% block title %}{{ posting.title }} · Resume Studio{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <p class="eyebrow">RESUME STUDIO</p>
+    <h1>{{ posting.title }}</h1>
+    <p class="lead">
+        {{ posting.company or "Company not specified" }}
+        {% if posting.location %} · {{ posting.location }}{% endif %}
+    </p>
+    <p>
+        <a href="/jobs/{{ job_id }}">Back to Job Workspace</a>
+        · <a href="/resumes/">All Resume Studio jobs</a>
+    </p>
+</section>
+
+{% if error %}
+    <div class="notice notice-error" role="alert">{{ error }}</div>
+{% endif %}
+
+<section class="panel">
+    <div class="section-heading">
+        <h2>Workflow status</h2>
+        <span class="status">
+            {{ "Match report available" if match_report else "Match report unavailable" }}
+        </span>
+    </div>
+
+    <dl class="details-grid">
+        <div>
+            <dt>Career selection</dt>
+            <dd>{{ selection.status|replace("_", " ")|title if selection else "Not created" }}</dd>
+        </div>
+        <div>
+            <dt>Priority plan</dt>
+            <dd>{{ priority_plan.review_status|replace("_", " ")|title if priority_plan else "Not created" }}</dd>
+        </div>
+        <div>
+            <dt>Tailoring plan</dt>
+            <dd>
+                {{ tailoring_plan.approval_status|replace("_", " ")|title if tailoring_plan else "Not created" }}
+            </dd>
+        </div>
+        <div>
+            <dt>Automated review</dt>
+            <dd>
+                {{ review_report.quality_status|replace("_", " ")|title if review_report else "Not run" }}
+            </dd>
+        </div>
+    </dl>
+
+    {% if match_error %}
+        <p class="notice notice-warning">{{ match_error }}</p>
+    {% endif %}
+</section>
+
+<section class="section-block">
+    <div class="section-heading">
+        <div>
+            <p class="eyebrow">STEP 1</p>
+            <h2>Career record selection</h2>
+        </div>
+        {% if selection %}
+            <span class="status">{{ selection.status|replace("_", " ")|title }}</span>
+        {% endif %}
+    </div>
+
+    {% if not selection %}
+        <section class="panel empty-state">
+            <p>
+                Create a selection draft from the existing match report.
+                This does not include any career record automatically.
+            </p>
+            <form method="post" action="/resumes/{{ job_id }}/selection/create">
+                <button class="button button-primary" type="submit"
+                    {% if not match_report %}disabled{% endif %}>
+                    Create selection draft
+                </button>
+            </form>
+        </section>
+    {% else %}
+        <div class="notice notice-warning">
+            Matching results are suggestions, not verified qualifications.
+            Review the original match report before making selection decisions.
+        </div>
+
+        <form class="panel form-panel" method="post"
+              action="/resumes/{{ job_id }}/selection/update">
+            <label class="checkbox-label">
+                <input type="checkbox" name="match_report_reviewed" value="true"
+                    {% if selection.match_report_reviewed %}checked{% endif %}>
+                I have reviewed the job's match report.
+            </label>
+
+            {% if selection.records %}
+                {% for item in selection.records %}
+                    <article class="panel requirement-card">
+                        <div class="section-heading">
+                            <strong>{{ item.title }}</strong>
+                            <span class="status">
+                                {{ item.record_type|replace("_", " ")|title }}
+                            </span>
+                        </div>
+
+                        <dl class="details-grid">
+                            <div>
+                                <dt>Verification</dt>
+                                <dd>{{ item.verification_status|replace("_", " ")|title }}</dd>
+                            </div>
+                            <div>
+                                <dt>Privacy</dt>
+                                <dd>{{ item.privacy|title }}</dd>
+                            </div>
+                            <div>
+                                <dt>Suggested requirement links</dt>
+                                <dd>{{ item.matched_requirement_ids|join(", ") or "None" }}</dd>
+                            </div>
+                        </dl>
+
+                        <div class="form-field">
+                            <label for="decision_{{ item.record_id }}">Your decision</label>
+                            <select id="decision_{{ item.record_id }}"
+                                    name="decision_{{ item.record_id }}">
+                                {% for choice in ["pending", "include", "exclude"] %}
+                                    <option value="{{ choice }}"
+                                        {% if item.decision == choice %}selected{% endif %}>
+                                        {{ choice|title }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="notes_{{ item.record_id }}">Notes</label>
+                            <textarea id="notes_{{ item.record_id }}"
+                                      name="notes_{{ item.record_id }}"
+                                      rows="2">{{ item.user_notes or "" }}</textarea>
+                        </div>
+                    </article>
+                {% endfor %}
+            {% else %}
+                <p class="empty-state">No eligible career records were available.</p>
+            {% endif %}
+
+            <label class="checkbox-label">
+                <input type="checkbox" name="approve_selection" value="true">
+                Approve this selection after reviewing every record.
+            </label>
+
+            <p class="form-note">
+                Approval requires a reviewed match report, an explicit include
+                or exclude decision for every record, and at least one included
+                eligible record.
+            </p>
+
+            <div class="form-actions">
+                <button class="button button-primary" type="submit">Save selection</button>
+            </div>
+        </form>
+    {% endif %}
+</section>
+
+<section class="section-block">
+    <div class="section-heading">
+        <div>
+            <p class="eyebrow">STEP 2</p>
+            <h2>Requirement priorities</h2>
+        </div>
+        {% if priority_plan %}
+            <span class="status">
+                {{ priority_plan.review_status|replace("_", " ")|title }}
+            </span>
+        {% endif %}
+    </div>
+
+    {% if not priority_plan %}
+        <section class="panel">
+            <p>
+                Create a priority plan after job analysis and matching have
+                been reviewed. Classification and priority are separate:
+                classification describes the employer's wording; priority
+                describes the emphasis you choose.
+            </p>
+            <form method="post" action="/resumes/{{ job_id }}/priorities/create">
+                <button class="button button-primary" type="submit"
+                    {% if not match_report %}disabled{% endif %}>
+                    Create priority plan
+                </button>
+            </form>
+        </section>
+    {% else %}
+        <form class="panel form-panel" method="post"
+              action="/resumes/{{ job_id }}/priorities/update">
+            {% for item in priority_plan.requirements %}
+                <article class="panel requirement-card">
+                    <div class="section-heading">
+                        <strong>{{ item.requirement_id }}</strong>
+                        <span class="status">
+                            {{ item.classification|title }}
+                        </span>
+                    </div>
+                    <p class="requirement-text">{{ item.text }}</p>
+                    <p class="muted">
+                        Initial priority: {{ item.initial_priority|title }}
+                        · Match: {{ item.match_classification|replace("_", " ")|title }}
+                    </p>
+
+                    <div class="form-field">
+                        <label for="priority_{{ item.requirement_id }}">Your priority</label>
+                        <select id="priority_{{ item.requirement_id }}"
+                                name="priority_{{ item.requirement_id }}">
+                            {% for choice in ["high", "medium", "low"] %}
+                                <option value="{{ choice }}"
+                                    {% if item.priority == choice %}selected{% endif %}>
+                                    {{ choice|title }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="priority_notes_{{ item.requirement_id }}">Notes</label>
+                        <textarea id="priority_notes_{{ item.requirement_id }}"
+                                  name="priority_notes_{{ item.requirement_id }}"
+                                  rows="2">{{ item.priority_notes or "" }}</textarea>
+                    </div>
+                </article>
+            {% endfor %}
+
+            <label class="checkbox-label">
+                <input type="checkbox" name="mark_priorities_reviewed" value="true">
+                I have reviewed every requirement and its priority.
+            </label>
+            <div class="form-actions">
+                <button class="button button-primary" type="submit">Save priorities</button>
+            </div>
+        </form>
+    {% endif %}
+</section>
+
+<section class="section-block">
+    <div class="section-heading">
+        <div>
+            <p class="eyebrow">STEP 3</p>
+            <h2>Tailoring plan</h2>
+        </div>
+        {% if tailoring_plan %}
+            <span class="status">
+                {{ tailoring_plan.approval_status|replace("_", " ")|title }}
+            </span>
+        {% endif %}
+    </div>
+
+    {% if not tailoring_plan %}
+        <section class="panel">
+            <p>
+                The tailoring plan uses the approved career selection and
+                reviewed priority plan. Every content item starts pending;
+                nothing is automatically included.
+            </p>
+            <form method="post" action="/resumes/{{ job_id }}/tailoring/create">
+                <button class="button button-primary" type="submit"
+                    {% if not selection or selection.status != "approved" or not priority_plan or priority_plan.review_status != "reviewed" %}disabled{% endif %}>
+                    Create tailoring draft
+                </button>
+            </form>
+        </section>
+    {% else %}
+        <div class="notice notice-warning">
+            Suggested wording is optional. Review the original content,
+            proposed wording, and factual anchors. Custom or suggested wording
+            must pass the domain's factual-anchor validation before approval.
+        </div>
+
+        <form class="panel form-panel" method="post"
+              action="/resumes/{{ job_id }}/tailoring/update">
+            {% for item in tailoring_plan.items %}
+                <article class="panel requirement-card">
+                    <div class="section-heading">
+                        <strong>{{ item.item_id }}</strong>
+                        <span class="status">
+                            {{ item.item_review_status|replace("_", " ")|title }}
+                        </span>
+                    </div>
+
+                    <p class="muted">
+                        {{ item.record_type|replace("_", " ")|title }}
+                        · {{ item.field|replace("_", " ")|title }}
+                        · Relevance score: {{ item.relevance_score }}
+                    </p>
+
+                    <div class="form-field">
+                        <label>Original content</label>
+                        <textarea rows="3" readonly>{{ item.original_text }}</textarea>
+                    </div>
+
+                    <div class="form-field">
+                        <label>Suggested content</label>
+                        <textarea rows="3" readonly>{{ item.suggested_text }}</textarea>
+                    </div>
+
+                    {% if item.factual_anchors %}
+                        <p><strong>Factual anchors:</strong>
+                            {{ item.factual_anchors|join(", ") }}</p>
+                    {% endif %}
+
+                    {% if item.analysis_flags %}
+                        <p class="notice notice-warning">
+                            {{ item.analysis_flags|join("; ") }}
+                        </p>
+                    {% endif %}
+
+                    <div class="form-field">
+                        <label for="decision_{{ item.item_id }}">Content decision</label>
+                        <select id="decision_{{ item.item_id }}"
+                                name="decision_{{ item.item_id }}">
+                            {% for choice in ["pending", "include", "exclude"] %}
+                                <option value="{{ choice }}"
+                                    {% if item.decision == choice %}selected{% endif %}>
+                                    {{ choice|title }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="wording_{{ item.item_id }}">Wording choice</label>
+                        <select id="wording_{{ item.item_id }}"
+                                name="wording_{{ item.item_id }}">
+                            {% for choice in ["original", "suggested", "custom"] %}
+                                <option value="{{ choice }}"
+                                    {% if item.wording_decision == choice %}selected{% endif %}>
+                                    {{ choice|title }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="approved_text_{{ item.item_id }}">Custom approved wording</label>
+                        <textarea id="approved_text_{{ item.item_id }}"
+                                  name="approved_text_{{ item.item_id }}"
+                                  rows="3">{{ item.approved_text or "" }}</textarea>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="notes_{{ item.item_id }}">Review notes</label>
+                        <textarea id="notes_{{ item.item_id }}"
+                                  name="notes_{{ item.item_id }}"
+                                  rows="2">{{ item.user_notes or "" }}</textarea>
+                    </div>
+                </article>
+            {% endfor %}
+
+            <label class="checkbox-label">
+                <input type="checkbox" name="mark_tailoring_reviewed" value="true">
+                I have explicitly reviewed every content item.
+            </label>
+            <label class="checkbox-label">
+                <input type="checkbox" name="approve_tailoring" value="true">
+                Approve this tailoring plan after validation.
+            </label>
+
+            <div class="form-actions">
+                <button class="button button-primary" type="submit">Save tailoring decisions</button>
+            </div>
+        </form>
+
+        <form method="post" action="/resumes/{{ job_id }}/validate-tailoring">
+            <button class="button button-secondary" type="submit">
+                Validate approved tailoring plan
+            </button>
+        </form>
+    {% endif %}
+</section>
+
+<section class="section-block">
+    <div class="section-heading">
+        <div>
+            <p class="eyebrow">STEP 4</p>
+            <h2>Generate documents</h2>
+        </div>
+    </div>
+
+    <section class="panel">
+        <p>
+            Choose a resume profile and one or more output formats.
+            Existing output files are never replaced unless you explicitly
+            authorize overwrite.
+        </p>
+
+        <form class="form-panel" method="post"
+              action="/resumes/{{ job_id }}/generate/standard">
+            <h3>Standard resume</h3>
+            <div class="form-field">
+                <label for="standard_profile">Resume profile</label>
+                <select id="standard_profile" name="profile_id">
+                    {% for profile in profiles %}
+                        <option value="{{ profile.profile_id }}"
+                            {% if profile.profile_id == default_profile %}selected{% endif %}>
+                            {{ profile.name }} — {{ profile.description }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <fieldset class="form-field">
+                <legend>Output formats</legend>
+                {% for output_format in supported_formats %}
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="formats" value="{{ output_format }}"
+                            {% if output_format == "markdown" %}checked{% endif %}>
+                        {{ output_format|upper if output_format != "markdown" else "Markdown" }}
+                    </label>
+                {% endfor %}
+            </fieldset>
+            <label class="checkbox-label">
+                <input type="checkbox" name="overwrite" value="true">
+                Replace existing standard output files.
+            </label>
+            <button class="button button-primary" type="submit"
+                {% if not selection or selection.status != "approved" %}disabled{% endif %}>
+                Generate standard resume
+            </button>
+        </form>
+    </section>
+
+    <section class="panel">
+        <form class="form-panel" method="post"
+              action="/resumes/{{ job_id }}/generate/tailored">
+            <h3>Tailored resume</h3>
+            <div class="form-field">
+                <label for="tailored_profile">Resume profile</label>
+                <select id="tailored_profile" name="profile_id">
+                    {% for profile in profiles %}
+                        <option value="{{ profile.profile_id }}"
+                            {% if profile.profile_id == default_profile %}selected{% endif %}>
+                            {{ profile.name }} — {{ profile.description }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <fieldset class="form-field">
+                <legend>Output formats</legend>
+                {% for output_format in supported_formats %}
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="formats" value="{{ output_format }}"
+                            {% if output_format == "markdown" %}checked{% endif %}>
+                        {{ output_format|upper if output_format != "markdown" else "Markdown" }}
+                    </label>
+                {% endfor %}
+            </fieldset>
+            <label class="checkbox-label">
+                <input type="checkbox" name="overwrite" value="true">
+                Replace existing tailored output files.
+            </label>
+            <button class="button button-primary" type="submit"
+                {% if not tailoring_plan or tailoring_plan.approval_status != "approved" %}disabled{% endif %}>
+                Generate tailored resume
+            </button>
+        </form>
+    </section>
+
+    {% if standard_manifest %}
+        <section class="panel">
+            <h3>Standard generation</h3>
+            <p>Generated: {{ standard_manifest.generated_at }}</p>
+            <p>Manifest: <code>output/resumes/{{ job_id }}/manifest.yaml</code></p>
+            {% for artifact in standard_manifest.generated_files %}
+                <p>{{ artifact.format|upper }}: <code>{{ artifact.path }}</code></p>
+            {% endfor %}
+            <form method="post" action="/resumes/{{ job_id }}/review/standard">
+                <button class="button button-secondary" type="submit">
+                    Run standard automated review
+                </button>
+            </form>
+        </section>
+    {% endif %}
+
+    {% if tailored_manifest %}
+        <section class="panel">
+            <h3>Tailored generation</h3>
+            <p>Generated: {{ tailored_manifest.generated_at }}</p>
+            <p>Manifest: <code>output/resumes/{{ job_id }}/tailoring-manifest.yaml</code></p>
+            {% for artifact in tailored_manifest.generated_files %}
+                <p>{{ artifact.format|upper }}: <code>{{ artifact.path }}</code></p>
+            {% endfor %}
+            <form method="post" action="/resumes/{{ job_id }}/review/tailored">
+                <button class="button button-secondary" type="submit">
+                    Run tailored automated review
+                </button>
+            </form>
+        </section>
+    {% endif %}
+</section>
+
+{% if review_report %}
+<section class="section-block">
+    <div class="section-heading">
+        <div>
+            <p class="eyebrow">STEP 5</p>
+            <h2>Document review</h2>
+        </div>
+        <span class="status">
+            {{ review_report.quality_status|replace("_", " ")|title }}
+        </span>
+    </div>
+
+    <section class="panel">
+        <dl class="details-grid">
+            <div>
+                <dt>Generation type</dt>
+                <dd>{{ review_report.generation_type|title }}</dd>
+            </div>
+            <div>
+                <dt>Integrity status</dt>
+                <dd>{{ review_report.overall_status|title }}</dd>
+            </div>
+            <div>
+                <dt>Quality status</dt>
+                <dd>{{ review_report.quality_status|title }}</dd>
+            </div>
+            <div>
+                <dt>Human review</dt>
+                <dd>{{ review_report.human_review.status|title }}</dd>
+            </div>
+        </dl>
+
+        {% if review_report.checks %}
+            <h3>Automated checks</h3>
+            <div class="record-list">
+                {% for check in review_report.checks %}
+                    <div class="record-row">
+                        <div>
+                            <strong>{{ check.check_id|replace("_", " ")|title }}</strong>
+                            <span class="record-meta">{{ check.details }}</span>
+                        </div>
+                        <span class="status">{{ check.status|replace("_", " ")|title }}</span>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {% if review_report.warnings %}
+            <h3>Warnings and limitations</h3>
+            <ul>
+                {% for warning in review_report.warnings %}
+                    <li>{{ warning }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+
+        <p class="form-note">
+            Automated checks assess file integrity and limited content consistency.
+            They do not verify the factual accuracy of career claims or approve a
+            resume for submission.
+        </p>
+
+        {% if review_report.human_review.status != "completed" %}
+            <form class="form-panel" method="post"
+                  action="/resumes/{{ job_id }}/human-review/{{ review_report.generation_type }}">
+                <h3>Record your human review</h3>
+                <div class="form-field">
+                    <label for="reviewer">Reviewer name or identifier</label>
+                    <input id="reviewer" name="reviewer" required maxlength="120">
+                </div>
+                <div class="form-field">
+                    <label for="human_decision">Decision</label>
+                    <select id="human_decision" name="decision" required>
+                        <option value="">Choose a decision</option>
+                        <option value="approved">Approved</option>
+                        <option value="changes_requested">Changes requested</option>
+                        <option value="rejected">Rejected</option>
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="human_notes">Review notes</label>
+                    <textarea id="human_notes" name="notes" rows="3"></textarea>
+                </div>
+                <button class="button button-primary" type="submit">
+                    Record human review
+                </button>
+            </form>
+        {% else %}
+            <p>
+                Human decision:
+                <strong>{{ review_report.human_review.decision|replace("_", " ")|title }}</strong>
+                by {{ review_report.human_review.reviewer }}
+            </p>
+            {% if review_report.human_review.notes %}
+                <p>{{ review_report.human_review.notes }}</p>
+            {% endif %}
+        {% endif %}
+    </section>
+</section>
+{% endif %}
+
+<section class="panel privacy-panel">
+    <h2>Source data and privacy</h2>
+    <p>
+        Resume Studio works from the local Career Library and job-specific
+        workflow files. It does not rewrite master career records.
+        Generation preserves its inputs in a fingerprinted bundle.
+        Review decisions are separate from automated checks.
+    </p>
+</section>
+{% endblock %}

@@ -45,6 +45,9 @@ a {
 /* Header and navigation */
 
 .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
     background: var(--forest-deep);
     color: #FFFFFF;
     border-bottom: 1px solid var(--forest-soft);
@@ -325,6 +328,16 @@ h3 {
 .notice-warning {
     border-left-color: #B18B3E;
     background: #F3EEDC;
+}
+
+.notice-success {
+    border-left-color: #55805D;
+    background: #E7F0E5;
+}
+
+.status-success {
+    border-color: #8DAF91;
+    color: #315E3D;
 }
 
 .notice-error {

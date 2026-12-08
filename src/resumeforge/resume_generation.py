@@ -54,6 +54,7 @@ from resumeforge.resume_profiles import (
 )
 from resumeforge.resume_selection import (
     _approved_records,
+    _require_verified_skills,
     _selection_path,
     create_selection_draft,
     load_selection,
@@ -394,6 +395,7 @@ def generate_resume(
 
     selection = load_selection(project_root, job_id)
     selected = _approved_records(project_root, selection)
+    _require_verified_skills(selected)
 
     profile_path = project_root / "data" / "personal" / "profile.yaml"
     profile = _load_yaml(profile_path) if profile_path.exists() else {}

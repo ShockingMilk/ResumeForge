@@ -365,7 +365,7 @@ def test_restricted_records_are_not_offered_for_selection(
     assert "SKL-002" not in record_ids
 
 
-def test_unverified_selected_records_are_flagged_in_manifest(
+def test_generation_is_blocked_for_unverified_selected_skills(
     tmp_path: Path,
 ) -> None:
     _copy_profiles(tmp_path)
@@ -401,14 +401,11 @@ def test_unverified_selected_records_are_flagged_in_manifest(
     create_selection_draft(tmp_path, JOB_ID)
     _approve_selection(tmp_path)
 
-    _resume_path, manifest_path = generate_resume(
-        tmp_path,
-        JOB_ID,
-    )
-    manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8"))
-
-    assert manifest["warnings"]
-    assert "SKL-001" in manifest["warnings"][0]
+    with pytest.raises(
+        ResumeGenerationError,
+        match=r"Skill SKL-001 is unverified.*Career Library at /career/SKL-001",
+    ):
+        generate_resume(tmp_path, JOB_ID)
 
 
 def test_load_selection_checks_job_id(

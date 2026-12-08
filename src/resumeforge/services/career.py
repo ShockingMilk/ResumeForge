@@ -11,6 +11,7 @@ from resumeforge.record_store import (
     save_record,
 )
 from resumeforge.records import RECORD_TYPES
+from resumeforge.resume_io import write_yaml
 from resumeforge.services.workspace import require_initialized_workspace
 
 
@@ -112,3 +113,31 @@ def create_career_record(
         "path": path,
         "record": record,
     }
+
+
+def set_skill_verification(
+    root: str | Path,
+    record_id: str,
+    *,
+    verified: bool,
+) -> dict[str, Any]:
+    """Explicitly confirm or unconfirm a skill using its existing status field."""
+    project_root = require_initialized_workspace(root)
+
+    if not isinstance(verified, bool):
+        raise ValueError("Skill verification must be an explicit true or false decision.")
+
+    result = get_career_record(project_root, record_id)
+
+    if result is None:
+        raise ValueError(f"Skill record not found: {record_id}")
+
+    if result["record_type"] != "skill":
+        raise ValueError(f"Record {record_id} is not a skill.")
+
+    record = result["record"]
+    record["verification_status"] = "user_confirmed" if verified else "unverified"
+    write_yaml(result["path"], record, overwrite=True)
+
+    result["record"] = record
+    return result

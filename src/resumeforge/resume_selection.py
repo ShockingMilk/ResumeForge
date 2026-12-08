@@ -339,3 +339,17 @@ def _approved_records(
         raise ResumeGenerationError("No career records have been approved for inclusion.")
 
     return selected
+
+
+def _require_verified_skills(records: list[dict[str, Any]]) -> None:
+    """Block generation when an included skill is still unverified."""
+    for item in records:
+        if (
+            item.get("record_type") == "skill"
+            and item.get("record", {}).get("verification_status", "unverified") == "unverified"
+        ):
+            record_id = item.get("record_id", "unknown skill")
+            raise ResumeGenerationError(
+                f"Skill {record_id} is unverified. Verify it in Career Library at "
+                f"/career/{record_id}, or exclude it from this resume."
+            )

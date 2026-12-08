@@ -12,6 +12,7 @@ from resumeforge.services.career import (
     create_career_record,
     get_career_record,
     list_career_records,
+    set_skill_verification,
 )
 
 router = APIRouter(prefix="/career", tags=["career"])
@@ -194,3 +195,24 @@ async def career_record_detail(
             "record": result["record"],
         },
     )
+
+
+@router.post("/{record_id}/verification", name="update_skill_verification")
+async def update_skill_verification(request: Request, record_id: str) -> Response:
+    """Persist the user's explicit skill verification decision."""
+    form = await request.form()
+    decision = str(form.get("verified", ""))
+
+    if decision not in {"true", "false"}:
+        return HTMLResponse("Choose whether the skill is verified.", status_code=400)
+
+    try:
+        set_skill_verification(
+            request.app.state.workspace_root,
+            record_id,
+            verified=decision == "true",
+        )
+    except (ValueError, FileNotFoundError, OSError) as exc:
+        return HTMLResponse(str(exc), status_code=400)
+
+    return RedirectResponse(url=f"/career/{record_id}", status_code=303)

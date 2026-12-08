@@ -77,7 +77,7 @@
         <div class="notice notice-warning">
             <strong>
                 {% if analysis.analysis_status == "reviewed" %}
-                    Analysis reviewed.
+                    Analysis approved.
                 {% else %}
                     Draft — needs review.
                 {% endif %}
@@ -88,14 +88,18 @@
         </div>
 
         <section class="panel">
-            <div class="details-grid">
+            <dl class="details-grid">
                 <div>
                     <dt>Analysis method</dt>
                     <dd>{{ analysis.analysis_method }}</dd>
                 </div>
                 <div>
                     <dt>Requirements extracted</dt>
-                    <dd>{{ analysis.requirement_count }}</dd>
+                    <dd>{{ requirement_count }}</dd>
+                </div>
+                <div>
+                    <dt>Requirements reviewed</dt>
+                    <dd>{{ reviewed_count }} of {{ requirement_count }}</dd>
                 </div>
                 <div>
                     <dt>Analysis status</dt>
@@ -103,7 +107,7 @@
                         {{ analysis.analysis_status|replace("_", " ")|title }}
                     </dd>
                 </div>
-            </div>
+            </dl>
         </section>
 
         {% if analysis.review_instructions %}
@@ -112,87 +116,250 @@
             </div>
         {% endif %}
 
-        {% if analysis.requirements %}
+        {% if analysis.analysis_status != "reviewed" %}
+            <div class="notice notice-warning" role="status">
+                <strong>Analysis approval required.</strong>
+                Review every requirement below, then approve the analysis before matching.
+            </div>
+        {% endif %}
+
+        {% if requirements %}
             <div class="requirement-list">
-                {% for requirement in analysis.requirements %}
-                    <article class="panel requirement-card">
+                {% for requirement in requirements %}
+                    <article
+                        class="panel requirement-card"
+                        id="requirement-{{ requirement.requirement_id }}"
+                    >
                         <div class="section-heading">
                             <strong>{{ requirement.requirement_id }}</strong>
-                            <span class="status status-warning">
-                                {{ requirement.review_status|replace("_", " ")|title }}
-                            </span>
+                            {% if requirement.review_status == "reviewed" %}
+                                <span class="status status-success">Reviewed</span>
+                            {% else %}
+                                <span class="status status-warning">Needs review</span>
+                            {% endif %}
                         </div>
 
-                        <p class="requirement-text">
-                            {{ requirement.text }}
-                        </p>
-
-                        <dl class="details-grid">
-                            <div>
-                                <dt>Classification</dt>
-                                <dd>{{ requirement.classification }}</dd>
-                            </div>
-                            <div>
-                                <dt>Category</dt>
-                                <dd>{{ requirement.category }}</dd>
-                            </div>
-                            <div>
-                                <dt>Source section</dt>
-                                <dd>
-                                    {{ requirement.source_section or "Not identified" }}
-                                </dd>
-                            </div>
-                        </dl>
-
                         {% if requirement.classification_conflict %}
-                            <p class="notice notice-warning">
-                                The extraction rules identified a possible
-                                classification conflict.
-                            </p>
+                            <div class="notice notice-warning">
+                                <strong>Classification conflict detected.</strong>
+                                The extraction rules found a possible disagreement
+                                between the requirement wording and its source
+                                section. Review the classification and explicitly
+                                confirm its resolution below.
+                            </div>
                         {% endif %}
 
-                        {% if requirement.categories %}
-                            <p>
-                                <strong>Categories:</strong>
-                                {{ requirement.categories|join(", ") }}
-                            </p>
-                        {% endif %}
+                        <form
+                            method="post"
+                            action="/jobs/{{ posting.job_id }}/requirements/{{ requirement.requirement_id }}/update"
+                        >
+                            <div class="form-group">
+                                <label for="text-{{ loop.index }}">
+                                    Requirement wording
+                                </label>
+                                <textarea
+                                    id="text-{{ loop.index }}"
+                                    name="text"
+                                    rows="3"
+                                    maxlength="2000"
+                                    required
+                                >{{ requirement.text }}</textarea>
+                            </div>
 
-                        {% if requirement.skill_tags %}
-                            <p>
-                                <strong>Skill tags:</strong>
-                                {{ requirement.skill_tags|join(", ") }}
-                            </p>
-                        {% endif %}
+                            <div class="details-grid">
+                                <div class="form-group">
+                                    <label for="classification-{{ loop.index }}">
+                                        Classification
+                                    </label>
+                                    <select
+                                        id="classification-{{ loop.index }}"
+                                        name="classification"
+                                        required
+                                    >
+                                        {% for choice in valid_classifications %}
+                                            <option
+                                                value="{{ choice }}"
+                                                {% if requirement.classification == choice %}selected{% endif %}
+                                            >
+                                                {{ choice|title }}
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
 
-                        {% if requirement.user_notes %}
-                            <p>
-                                <strong>Review notes:</strong>
-                                {{ requirement.user_notes }}
-                            </p>
-                        {% endif %}
+                                <div class="form-group">
+                                    <label for="category-{{ loop.index }}">
+                                        Primary category
+                                    </label>
+                                    <select
+                                        id="category-{{ loop.index }}"
+                                        name="category"
+                                        required
+                                    >
+                                        {% for choice in valid_categories %}
+                                            <option
+                                                value="{{ choice }}"
+                                                {% if requirement.category == choice %}selected{% endif %}
+                                            >
+                                                {{ choice|replace("_", " ")|title }}
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <dt>Source section</dt>
+                                    <dd>
+                                        {{ requirement.source_section or "Not identified" }}
+                                    </dd>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="categories-{{ loop.index }}">
+                                    Additional categories
+                                </label>
+                                <input
+                                    id="categories-{{ loop.index }}"
+                                    type="text"
+                                    name="categories"
+                                    value="{{ requirement.categories|default([], true)|join(', ') }}"
+                                    maxlength="500"
+                                >
+                                <p class="muted">
+                                    Comma-separated. Allowed:
+                                    {{ valid_categories|join(", ") }}.
+                                </p>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="tags-{{ loop.index }}">
+                                    Skill tags
+                                </label>
+                                <input
+                                    id="tags-{{ loop.index }}"
+                                    type="text"
+                                    name="skill_tags"
+                                    value="{{ requirement.skill_tags|default([], true)|join(', ') }}"
+                                    maxlength="500"
+                                >
+                                <p class="muted">
+                                    Comma-separated lowercase tags, such as
+                                    linux, windows_server, or system_administration.
+                                </p>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="notes-{{ loop.index }}">
+                                    Review notes
+                                </label>
+                                <textarea
+                                    id="notes-{{ loop.index }}"
+                                    name="user_notes"
+                                    rows="2"
+                                    maxlength="4000"
+                                >{{ requirement.user_notes or "" }}</textarea>
+                            </div>
+
+                            {% if requirement.classification_conflict %}
+                                <label class="checkbox-label">
+                                    <input
+                                        type="checkbox"
+                                        name="resolve_conflict"
+                                        value="true"
+                                        required
+                                    >
+                                    I reviewed the wording and classification
+                                    and confirm this conflict is resolved.
+                                </label>
+                            {% endif %}
+
+                            <label class="checkbox-label">
+                                <input
+                                    type="checkbox"
+                                    name="mark_reviewed"
+                                    value="true"
+                                >
+                                Mark this requirement as reviewed.
+                            </label>
+
+                            <div class="form-actions">
+                                <button
+                                    class="button button-primary"
+                                    type="submit"
+                                >
+                                    Save requirement
+                                </button>
+                            </div>
+                        </form>
                     </article>
                 {% endfor %}
             </div>
         {% else %}
             <p class="empty-state">
                 No likely requirements were extracted from this posting.
+                This analysis cannot be approved until at least one valid
+                requirement is available.
             </p>
         {% endif %}
+
+        <section class="panel">
+            <h3>Approve requirement analysis</h3>
+            <p>
+                Approval is available only after every requirement has been
+                reviewed, classifications are valid, and all detected
+                conflicts have been explicitly resolved.
+            </p>
+
+            {% if analysis.analysis_status == "reviewed" %}
+                <div class="notice">
+                    This analysis is approved. Editing any requirement will
+                    return it to draft status and require approval again.
+                </div>
+            {% elif requirement_count > 0 and reviewed_count == requirement_count %}
+                <form
+                    method="post"
+                    action="/jobs/{{ posting.job_id }}/approve"
+                >
+                    <label class="checkbox-label">
+                        <input
+                            type="checkbox"
+                            name="confirm_approval"
+                            value="true"
+                            required
+                        >
+                        I have reviewed the complete requirement list and
+                        approve it for Career Library matching.
+                    </label>
+
+                    <div class="form-actions">
+                        <button class="button button-primary" type="submit">
+                            Approve analysis
+                        </button>
+                    </div>
+                </form>
+            {% else %}
+                <div class="notice notice-warning">
+                    {{ requirement_count - reviewed_count }}
+                    requirement(s) still need review. Complete their individual
+                    review forms before approving the analysis.
+                </div>
+            {% endif %}
+        </section>
 
     {% else %}
         <section class="panel empty-state">
             <h3>Analysis has not been run</h3>
             <p>
                 Run deterministic extraction to identify likely requirements.
-                You will be able to inspect the resulting draft here.
+                You will be able to inspect and edit the resulting draft here.
             </p>
         </section>
     {% endif %}
 </section>
 
 {% if analysis %}
-<section class="section-block">
+<section class="section-block" id="match-report">
     <div class="section-heading">
         <div>
             <h2>Career Library matching</h2>
@@ -209,12 +376,20 @@
         </div>
     {% endif %}
 
+    {% if match_report and match_report_stale %}
+        <div class="notice notice-warning">
+            <strong>Existing match report is stale.</strong>
+            One or more requirements have changed since this report was
+            generated. The report is preserved for reference, but it must
+            be regenerated after the current analysis is approved.
+        </div>
+    {% endif %}
+
     {% if not can_match %}
         <div class="notice notice-warning">
-            Matching is not available yet. The analysis must be marked
-            reviewed, every requirement must be reviewed, all classifications
-            must be valid, and classification conflicts must be resolved.
-            Review the analysis before generating a match report.
+            Matching is not available yet. The analysis must be approved,
+            every requirement must be reviewed, all classifications must
+            be valid, and classification conflicts must be resolved.
         </div>
     {% elif not match_report %}
         <div class="notice">
@@ -234,7 +409,15 @@
 
     {% if match_report %}
         <div class="notice notice-warning">
-            <strong>Match report — needs your review.</strong>
+            <strong>
+                {% if match_report_stale %}
+                    Historical match report — stale.
+                {% elif match_report_reviewed %}
+                    Match report — reviewed.
+                {% else %}
+                    Match report — needs review.
+                {% endif %}
+            </strong>
             These are deterministic suggestions based on your Career Library.
             They are not verified qualifications, and a missing match is not
             confirmation that you lack a qualification.
@@ -267,10 +450,37 @@
                 <div>
                     <dt>Review status</dt>
                     <dd>
-                        {{ match_report.review_status|replace("_", " ")|title }}
+                        {% if match_report_stale %}
+                            Needs review — report is stale
+                        {% elif match_report_reviewed %}
+                            Reviewed
+                        {% else %}
+                            Needs user review
+                        {% endif %}
                     </dd>
                 </div>
             </dl>
+
+            {% if match_report_stale %}
+                <p class="notice notice-warning" role="status">
+                    This report cannot be reviewed while stale. Approve the current analysis and regenerate it first.
+                </p>
+            {% elif match_report_reviewed %}
+                <p class="notice notice-success" role="status">
+                    You have reviewed this current match report.
+                </p>
+            {% else %}
+                <div class="notice notice-warning" role="status">
+                    This newly generated report needs your review before it can be used for resume selection.
+                    {% if can_match %}
+                        <form method="post" action="/jobs/{{ posting.job_id }}/match/review">
+                            <button class="button button-primary" type="submit">Mark match report reviewed</button>
+                        </form>
+                    {% else %}
+                        Approve the current requirement analysis first.
+                    {% endif %}
+                </div>
+            {% endif %}
 
             <p class="muted">
                 Matching method: {{ match_report.matching_method }}
@@ -402,7 +612,13 @@
 
         {% if can_match %}
             <section class="panel">
-                <h3>Regenerate match report</h3>
+                <h3>
+                    {% if match_report_stale %}
+                        Replace stale match report
+                    {% else %}
+                        Regenerate match report
+                    {% endif %}
+                </h3>
                 <p>
                     Regeneration replaces the existing report. The current
                     report will remain unchanged unless you explicitly

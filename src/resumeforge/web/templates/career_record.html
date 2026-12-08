@@ -17,10 +17,25 @@
         <h2>Record details</h2>
 
         <div class="status-group">
-            <span class="status status-warning">{{ record.get("verification_status", "unverified")|title }}</span>
+            {% set verification_status = record.get("verification_status", "unverified") %}
+            <span class="status {{ 'status-ready' if verification_status in ['user_confirmed', 'evidence_supported'] else 'status-warning' }}">{{ verification_status|replace("_", " ")|title }}</span>
             <span class="status">{{ record.get("privacy", "private")|title }}</span>
         </div>
     </div>
+
+    {% if result.record_type == "skill" %}
+        <form class="verification-form section-block" method="post" action="/career/{{ record.record_id }}/verification">
+            {% if verification_status == "unverified" %}
+                <p>This skill remains unverified until you confirm it.</p>
+                <input type="hidden" name="verified" value="true">
+                <button class="button button-primary" type="submit">Mark skill verified</button>
+            {% else %}
+                <p>This skill is {{ verification_status|replace("_", " ") }}.</p>
+                <input type="hidden" name="verified" value="false">
+                <button class="button button-secondary" type="submit">Mark skill unverified</button>
+            {% endif %}
+        </form>
+    {% endif %}
 
     <dl class="record-details">
         {% for key, value in record.items() %}

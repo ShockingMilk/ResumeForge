@@ -30,7 +30,10 @@
                             <strong>{{ title }}</strong>
                             <span class="record-meta">{{ item.record_type|replace("_", " ")|title }}</span>
                         </div>
-                        <span class="record-id">{{ record.record_id }}</span>
+                        <div class="record-row-meta">
+                            <span class="status {{ 'status-ready' if record.get('verification_status', 'unverified') in ['user_confirmed', 'evidence_supported'] else 'status-warning' }}">{{ record.get("verification_status", "unverified")|replace("_", " ")|title }}</span>
+                            <span class="record-id">{{ record.record_id }}</span>
+                        </div>
                     </a>
                 {% endfor %}
             </div>

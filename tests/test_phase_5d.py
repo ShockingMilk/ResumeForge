@@ -134,7 +134,9 @@ def _prepare_approved_workspace(root: Path) -> str:
     selection["match_report_reviewed"] = True
 
     for record in selection["records"]:
-        record["decision"] = "include"
+        record["decision"] = (
+            "exclude" if record.get("verification_status") == "unverified" else "include"
+        )
 
     selection["status"] = "approved"
 
@@ -321,19 +323,6 @@ def test_complete_synthetic_tailoring_workflow(
     assert plan["requirements"]
     assert plan["requirement_coverage"]
 
-    # Verify that unverified records remain explicitly flagged.
-    unverified_items = [
-        item for item in plan["items"] if item["verification_status"] == "unverified"
-    ]
-
-    assert unverified_items
-
-    assert any(
-        flag["code"] == "unverified_source_record"
-        for item in unverified_items
-        for flag in item["analysis_flags"]
-    )
-
     # Every item requires an explicit review decision.
     with pytest.raises(
         ResumeTailoringError,
@@ -399,8 +388,8 @@ def test_complete_synthetic_tailoring_workflow(
     assert any("Windows Server" in item for item in manifest["content_inventory"])
     assert len(manifest["source_tailoring_sha256"]) == 64
 
-    # The unverified synthetic cloud skill must remain identified in warnings.
-    assert any("SKL-004" in warning for warning in manifest["warnings"])
+    # Unverified skills were excluded from the approved selection and output.
+    assert all(item["record_id"] != "SKL-004" for item in manifest["included_items"])
 
     # No career source file was modified by the tailoring workflow.
     assert _file_hashes(career_directory) == original_hashes

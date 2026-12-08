@@ -78,7 +78,9 @@ def _approve_selection(selection_path: Path) -> None:
     selection["match_report_reviewed"] = True
 
     for record in selection["records"]:
-        record["decision"] = "include"
+        record["decision"] = (
+            "exclude" if record.get("verification_status") == "unverified" else "include"
+        )
 
     selection["status"] = "approved"
 

@@ -36,6 +36,7 @@ from resumeforge.resume_generation import (
     _approved_records,
     _build_resume_document,
     _load_yaml,
+    _require_verified_skills,
     load_selection,
 )
 from resumeforge.resume_profiles import (
@@ -662,6 +663,7 @@ def generate_tailored_resume(
         selected_records,
         plan["items"],
     )
+    _require_verified_skills(tailored_records)
 
     profile_path = project_root / "data" / "personal" / "profile.yaml"
     profile = _load_yaml(profile_path) if profile_path.exists() else {}

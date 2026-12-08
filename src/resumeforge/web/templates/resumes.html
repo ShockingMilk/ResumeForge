@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}Resume Studio · ResumeForge{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <p class="eyebrow">DOCUMENT WORKFLOW</p>
+    <h1>Resume Studio</h1>
+    <p class="lead">
+        Select career evidence, prioritize job requirements, tailor content,
+        and generate reviewed resume documents.
+    </p>
+</section>
+
+{% if error %}
+    <div class="notice notice-error">{{ error }}</div>
+{% elif postings %}
+    <section class="panel">
+        <div class="section-heading">
+            <div>
+                <h2>Choose a job</h2>
+                <p class="muted">Each job has its own selection and document workflow.</p>
+            </div>
+            <span class="status">{{ postings|length }} posting(s)</span>
+        </div>
+
+        <div class="record-list">
+            {% for posting in postings %}
+                <a class="record-row" href="/resumes/{{ posting.job_id }}">
+                    <div>
+                        <strong>{{ posting.title }}</strong>
+                        <span class="record-meta">
+                            {{ posting.company or "Company not specified" }}
+                            {% if posting.location %} · {{ posting.location }}{% endif %}
+                        </span>
+                    </div>
+                    <span class="card-link">Open Resume Studio →</span>
+                </a>
+            {% endfor %}
+        </div>
+    </section>
+{% else %}
+    <section class="panel empty-state">
+        <h2>No job postings yet</h2>
+        <p>Import and analyze a job posting before starting a resume workflow.</p>
+        <a class="button button-primary" href="/jobs/import">Import a job</a>
+    </section>
+{% endif %}
+{% endblock %}

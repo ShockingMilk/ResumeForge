@@ -32,54 +32,387 @@
         <p>ResumeForge · Local workspace · Your career data stays on this machine</p>
     </footer>
 
+    <!-- Shared floating notification area. -->
+    <div
+        id="toast-region"
+        class="toast-region"
+        aria-live="polite"
+        aria-relevant="additions text"
+        aria-atomic="false"
+    ></div>
+
     <script>
         "use strict";
 
-        document.addEventListener("submit", function (event) {
-            const form = event.target;
+        (function () {
+            const SCROLL_KEY = "resumeforge-scroll-y";
+            const PENDING_NOTIFICATION_KEY =
+                "resumeforge-pending-notification";
 
-            if (!(form instanceof HTMLFormElement)) {
-                return;
+            const ACTION_MESSAGES = [
+                ["/priorities/create", "Priority plan created."],
+                ["/priorities/update", "Priority plan saved."],
+                ["/selection/create", "Career selection draft created."],
+                ["/selection/update", "Career selection saved."],
+                ["/tailoring/create", "Tailoring plan created."],
+                ["/tailoring/update", "Tailoring plan saved."],
+                ["/generate/standard", "Standard resume generated."],
+                ["/generate/tailored", "Tailored resume generated."],
+                ["/review/standard", "Standard resume review completed."],
+                ["/review/tailored", "Tailored resume review completed."],
+                ["/human-review/", "Human review recorded."],
+                ["/validate-tailoring", "Tailoring plan validated."]
+            ];
+
+            function getActionMessage(form) {
+                const action = new URL(
+                    form.action,
+                    window.location.href
+                ).pathname;
+
+                for (const [path, message] of ACTION_MESSAGES) {
+                    if (action.includes(path)) {
+                        return message;
+                    }
+                }
+
+                if (action.startsWith("/career/")) {
+                    return "Career Library action completed.";
+                }
+
+                if (action.startsWith("/jobs/")) {
+                    return "Job Workspace action completed.";
+                }
+
+                if (action.startsWith("/resumes/")) {
+                    return "Resume Studio action completed.";
+                }
+
+                return "Your changes were saved successfully.";
             }
 
-            if (form.method.toUpperCase() !== "POST") {
-                return;
+            function createToast(message, type) {
+                const region = document.getElementById("toast-region");
+
+                if (!region || !message) {
+                    return null;
+                }
+
+                const toast = document.createElement("div");
+                toast.className = `toast toast-${type}`;
+
+                if (type === "error") {
+                    toast.setAttribute("role", "alert");
+                } else {
+                    toast.setAttribute("role", "status");
+                }
+
+                const content = document.createElement("p");
+                content.className = "toast-message";
+                content.textContent = message;
+
+                const closeButton = document.createElement("button");
+                closeButton.className = "toast-close";
+                closeButton.type = "button";
+                closeButton.setAttribute(
+                    "aria-label",
+                    "Dismiss notification"
+                );
+                closeButton.textContent = "×";
+
+                let timeoutId = null;
+
+                function dismiss() {
+                    if (timeoutId !== null) {
+                        window.clearTimeout(timeoutId);
+                    }
+
+                    if (!toast.isConnected) {
+                        return;
+                    }
+
+                    toast.classList.add("toast-leaving");
+
+                    toast.addEventListener(
+                        "transitionend",
+                        function () {
+                            toast.remove();
+                        },
+                        { once: true }
+                    );
+
+                    // Fallback if the transition does not fire.
+                    window.setTimeout(function () {
+                        toast.remove();
+                    }, 250);
+                }
+
+                closeButton.addEventListener("click", dismiss);
+
+                toast.append(content, closeButton);
+                region.appendChild(toast);
+
+                if (type === "success" || type === "info") {
+                    timeoutId = window.setTimeout(dismiss, 5000);
+                } else if (type === "warning") {
+                    timeoutId = window.setTimeout(dismiss, 8000);
+                }
+
+                return toast;
             }
 
-            sessionStorage.setItem("resumeforge-scroll-y", String(window.scrollY));
+            /*
+             * Check whether the toast actually has a visible layout.
+             *
+             * This allows us to detect cases where a browser or its
+             * rendering environment prevents the floating notification
+             * from being displayed.
+             */
+            function isToastVisible(toast) {
+                if (!toast || !toast.isConnected) {
+                    return false;
+                }
 
-            const token = document.querySelector(
-                'meta[name="csrf-token"]'
-            )?.content;
+                const style = window.getComputedStyle(toast);
+                const bounds = toast.getBoundingClientRect();
 
-            if (!token) {
-                event.preventDefault();
-                console.error("ResumeForge could not obtain a CSRF token.");
-                return;
+                return (
+                    style.display !== "none" &&
+                    style.visibility !== "hidden" &&
+                    Number(style.opacity) > 0 &&
+                    bounds.width > 0 &&
+                    bounds.height > 0
+                );
             }
 
-            let field = form.querySelector('input[name="csrf_token"]');
+            /*
+             * Create a normal in-page notification.
+             *
+             * This is the fallback when floating notifications cannot
+             * be displayed. It uses the existing notice styles.
+             */
+            function createFallbackNotice(message, type) {
+                const container = document.querySelector(".page-container");
 
-            if (!field) {
-                field = document.createElement("input");
-                field.type = "hidden";
-                field.name = "csrf_token";
-                form.appendChild(field);
+                if (!container || !message) {
+                    return null;
+                }
+
+                const existing = container.querySelector(
+                    '[data-resumeforge-fallback="true"]'
+                );
+
+                if (existing) {
+                    existing.remove();
+                }
+
+                const notice = document.createElement("div");
+
+                notice.className = `notice notice-${type}`;
+                notice.dataset.resumeforgeFallback = "true";
+
+                if (type === "error") {
+                    notice.setAttribute("role", "alert");
+                } else {
+                    notice.setAttribute("role", "status");
+                }
+
+                notice.textContent = message;
+
+                container.insertBefore(notice, container.firstChild);
+
+                return notice;
             }
 
-            field.value = token;
-        }, true);
+            /*
+             * Attempt to display a toast.
+             *
+             * If it is not visibly rendered, retain the original
+             * server message or insert a page-level fallback.
+             */
+            function displayWithFallback(message, type, originalNotice) {
+                const toast = createToast(message, type);
 
-        window.addEventListener("pageshow", function () {
-            const savedScrollY = sessionStorage.getItem("resumeforge-scroll-y");
+                if (!toast) {
+                    if (!originalNotice) {
+                        createFallbackNotice(message, type);
+                    }
 
-            if (savedScrollY !== null) {
-                sessionStorage.removeItem("resumeforge-scroll-y");
+                    return;
+                }
+
                 window.requestAnimationFrame(function () {
-                    window.scrollTo(0, Number(savedScrollY));
+                    if (isToastVisible(toast)) {
+                        // The toast is visible, so the original message
+                        // can safely be removed to avoid duplication.
+                        if (originalNotice) {
+                            originalNotice.remove();
+                        }
+                    } else if (!originalNotice) {
+                        // No server-rendered message exists, so provide
+                        // an ordinary page-level confirmation.
+                        createFallbackNotice(message, type);
+                    }
+
+                    // If an original server notice exists and the toast
+                    // is not visible, leave that notice untouched.
                 });
             }
-        });
+
+            function showPageNotices() {
+                /*
+                 * Only action-feedback notices become toasts.
+                 *
+                 * Success and error notices are transient by default.
+                 * Persistent notices can opt out using:
+                 * data-persistent="true"
+                 *
+                 * Warnings remain on the page unless explicitly marked:
+                 * data-toast
+                 */
+                const notices = document.querySelectorAll(
+                    [
+                        '.notice-success:not([data-persistent="true"])',
+                        '.notice-error:not([data-persistent="true"])',
+                        ".notice-warning[data-toast]"
+                    ].join(", ")
+                );
+
+                let foundError = false;
+                let foundSuccess = false;
+
+                notices.forEach(function (notice) {
+                    const message = notice.textContent.trim();
+
+                    if (!message) {
+                        notice.remove();
+                        return;
+                    }
+
+                    let type = "info";
+
+                    if (notice.classList.contains("notice-error")) {
+                        type = "error";
+                        foundError = true;
+                    } else if (
+                        notice.classList.contains("notice-warning")
+                    ) {
+                        type = "warning";
+                    } else if (
+                        notice.classList.contains("notice-success")
+                    ) {
+                        type = "success";
+                        foundSuccess = true;
+                    }
+
+                    displayWithFallback(message, type, notice);
+                });
+
+                /*
+                 * A server-rendered success or error is authoritative.
+                 * Do not also display the generic pending notification.
+                 */
+                if (foundError || foundSuccess) {
+                    sessionStorage.removeItem(
+                        PENDING_NOTIFICATION_KEY
+                    );
+                    return;
+                }
+
+                const pendingMessage = sessionStorage.getItem(
+                    PENDING_NOTIFICATION_KEY
+                );
+
+                if (pendingMessage) {
+                    sessionStorage.removeItem(
+                        PENDING_NOTIFICATION_KEY
+                    );
+
+                    displayWithFallback(
+                        pendingMessage,
+                        "success",
+                        null
+                    );
+                }
+            }
+
+            /*
+             * Capture POST submissions.
+             *
+             * Preserve scroll position, save the expected notification,
+             * and ensure the CSRF token is included.
+             */
+            document.addEventListener(
+                "submit",
+                function (event) {
+                    const form = event.target;
+
+                    if (!(form instanceof HTMLFormElement)) {
+                        return;
+                    }
+
+                    if (form.method.toUpperCase() !== "POST") {
+                        return;
+                    }
+
+                    const token = document.querySelector(
+                        'meta[name="csrf-token"]'
+                    )?.content;
+
+                    if (!token) {
+                        event.preventDefault();
+
+                        console.error(
+                            "ResumeForge could not obtain a CSRF token."
+                        );
+
+                        return;
+                    }
+
+                    sessionStorage.setItem(
+                        SCROLL_KEY,
+                        String(window.scrollY)
+                    );
+
+                    sessionStorage.setItem(
+                        PENDING_NOTIFICATION_KEY,
+                        getActionMessage(form)
+                    );
+
+                    let field = form.querySelector(
+                        'input[name="csrf_token"]'
+                    );
+
+                    if (!field) {
+                        field = document.createElement("input");
+                        field.type = "hidden";
+                        field.name = "csrf_token";
+                        form.appendChild(field);
+                    }
+
+                    field.value = token;
+                },
+                true
+            );
+
+            /*
+             * Process notifications and restore the previous scroll
+             * position after the page has loaded.
+             */
+            window.addEventListener("pageshow", function () {
+                showPageNotices();
+
+                const savedScrollY = sessionStorage.getItem(SCROLL_KEY);
+
+                if (savedScrollY !== null) {
+                    sessionStorage.removeItem(SCROLL_KEY);
+
+                    window.requestAnimationFrame(function () {
+                        window.scrollTo(0, Number(savedScrollY));
+                    });
+                }
+            });
+        })();
     </script>
 </body>
 </html>

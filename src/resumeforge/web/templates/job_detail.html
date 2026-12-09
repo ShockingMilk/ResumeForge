@@ -466,7 +466,11 @@
                     This report cannot be reviewed while stale. Approve the current analysis and regenerate it first.
                 </p>
             {% elif match_report_reviewed %}
-                <p class="notice notice-success" role="status">
+                <p
+                    class="notice notice-success"
+                    role="status"
+                    data-persistent="true"
+                >
                     You have reviewed this current match report.
                 </p>
             {% else %}

@@ -379,9 +379,10 @@ def update_resume_priority_plan(
 ) -> dict[str, Any]:
     """Save requirement priorities and optionally complete their review.
 
-    Any changed priority or note returns the plan to user review. A plan is
-    marked reviewed only when the caller explicitly submits a priority for
-    every requirement and the core validator accepts the result.
+    Actual priority or note changes invalidate the previous review. An
+    unchanged submission preserves the current review state. The plan is
+    marked reviewed only when the caller explicitly requests it, submits
+    every requirement, and the core validator accepts the result.
     """
     project_root = require_initialized_workspace(root)
     validated_id = validate_job_id(job_id)
@@ -425,21 +426,23 @@ def update_resume_priority_plan(
             item["priority"] = priority
             changed = True
 
-        if item.get("priority_review_status") != "reviewed":
-            item["priority_review_status"] = "reviewed"
-            changed = True
-
     for requirement_id, note in notes.items():
         if not isinstance(note, str):
             raise ValueError(f"Priority notes for {requirement_id} must be text.")
 
         normalized_note = note.strip()
         item = requirements_by_id[requirement_id]
+
         if item.get("priority_notes", "") != normalized_note:
             item["priority_notes"] = normalized_note
             changed = True
 
+    # A real edit invalidates the previous review for the entire plan.
+    # Merely submitting unchanged values does not alter review state.
     if changed:
+        for item in requirements_by_id.values():
+            item["priority_review_status"] = "needs_review"
+
         plan["review_status"] = "needs_user_review"
 
     if mark_reviewed:

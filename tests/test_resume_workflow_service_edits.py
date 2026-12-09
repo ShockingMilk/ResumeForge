@@ -389,6 +389,96 @@ def test_list_resume_profiles_uses_initialized_workspace(
 # ---------------------------------------------------------------------------
 
 
+def test_priority_change_invalidates_entire_previous_review(
+    workspace: Path,
+) -> None:
+    write_priority_plan(
+        workspace,
+        review_status="reviewed",
+        requirements=[
+            {
+                "requirement_id": "REQ-001",
+                "text": "Manage synthetic systems.",
+                "classification": "required",
+                "priority": "high",
+                "priority_review_status": "reviewed",
+                "priority_notes": "",
+            },
+            {
+                "requirement_id": "REQ-002",
+                "text": "Document synthetic procedures.",
+                "classification": "preferred",
+                "priority": "medium",
+                "priority_review_status": "reviewed",
+                "priority_notes": "",
+            },
+        ],
+    )
+
+    result = resumes.update_resume_priority_plan(
+        workspace,
+        JOB_ID,
+        priorities={"REQ-001": "low", "REQ-002": "medium"},
+    )
+
+    assert result["plan"]["review_status"] == "needs_user_review"
+    assert all(
+        item["priority_review_status"] == "needs_review" for item in result["plan"]["requirements"]
+    )
+
+
+def test_priority_note_change_invalidates_previous_review(
+    workspace: Path,
+) -> None:
+    write_priority_plan(
+        workspace,
+        review_status="reviewed",
+        requirements=[
+            {
+                "requirement_id": "REQ-001",
+                "text": "Manage synthetic systems.",
+                "classification": "required",
+                "priority": "high",
+                "priority_review_status": "reviewed",
+                "priority_notes": "Existing note.",
+            }
+        ],
+    )
+
+    result = resumes.update_resume_priority_plan(
+        workspace,
+        JOB_ID,
+        priorities={"REQ-001": "high"},
+        notes={"REQ-001": "Updated note."},
+    )
+
+    assert result["plan"]["review_status"] == "needs_user_review"
+    assert result["plan"]["requirements"][0]["priority_review_status"] == "needs_review"
+
+
+def test_priority_save_without_review_does_not_mark_items_reviewed(
+    workspace: Path,
+) -> None:
+    path = write_priority_plan(workspace)
+
+    result = resumes.update_resume_priority_plan(
+        workspace,
+        JOB_ID,
+        priorities={"REQ-001": "medium"},
+        mark_reviewed=False,
+    )
+
+    requirement = result["plan"]["requirements"][0]
+
+    assert result["validated"] is False
+    assert result["plan"]["review_status"] == "needs_user_review"
+    assert requirement["priority_review_status"] == "needs_review"
+
+    stored = read_yaml(path)
+    assert stored["review_status"] == "needs_user_review"
+    assert stored["requirements"][0]["priority_review_status"] == "needs_review"
+
+
 def test_update_priority_plan_marks_every_requirement_reviewed(
     workspace: Path,
 ) -> None:

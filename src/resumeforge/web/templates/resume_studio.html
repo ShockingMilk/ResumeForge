@@ -20,6 +20,10 @@
     <div class="notice notice-error" role="alert">{{ error }}</div>
 {% endif %}
 
+{% if success %}
+    <div class="notice notice-success" role="status">{{ success }}</div>
+{% endif %}
+
 <section class="panel">
     <div class="section-heading">
         <h2>Workflow status</h2>
@@ -191,50 +195,110 @@
             </form>
         </section>
     {% else %}
+        <section class="panel">
+            <h3>Review progress</h3>
+            <p>
+                <strong>{{ priority_reviewed }} of {{ priority_total }}</strong>
+                requirements individually marked reviewed.
+            </p>
+
+            <p class="form-note">
+                Initial priorities are suggestions, not instructions.
+                Choose High, Medium, or Low based on how much emphasis you
+                want to give each requirement in your resume. You do not
+                need to change a suggestion that already looks appropriate.
+                Notes are optional.
+            </p>
+        </section>
+
         <form class="panel form-panel" method="post"
               action="/resumes/{{ job_id }}/priorities/update">
-            {% for item in priority_plan.requirements %}
-                <article class="panel requirement-card">
-                    <div class="section-heading">
-                        <strong>{{ item.requirement_id }}</strong>
-                        <span class="status">
-                            {{ item.classification|title }}
+
+            {% for group in priority_groups %}
+                <details class="panel" {% if loop.first %}open{% endif %}>
+                    <summary>
+                        <strong>{{ group.classification|title }}</strong>
+                        <span class="muted">
+                            {{ group.reviewed_count }} of {{ group.count }} reviewed
                         </span>
-                    </div>
-                    <p class="requirement-text">{{ item.text }}</p>
-                    <p class="muted">
-                        Initial priority: {{ item.initial_priority|title }}
-                        · Match: {{ item.match_classification|replace("_", " ")|title }}
-                    </p>
+                    </summary>
 
-                    <div class="form-field">
-                        <label for="priority_{{ item.requirement_id }}">Your priority</label>
-                        <select id="priority_{{ item.requirement_id }}"
-                                name="priority_{{ item.requirement_id }}">
-                            {% for choice in ["high", "medium", "low"] %}
-                                <option value="{{ choice }}"
-                                    {% if item.priority == choice %}selected{% endif %}>
-                                    {{ choice|title }}
-                                </option>
-                            {% endfor %}
-                        </select>
-                    </div>
+                    {% for item in group["items"] %}
+                        <article class="panel requirement-card">
+                            <div class="section-heading">
+                                <strong>{{ item.requirement_id }}</strong>
+                                <span class="status">
+                                    {{ item.priority_review_status
+                                        |replace("_", " ")|title }}
+                                </span>
+                            </div>
 
-                    <div class="form-field">
-                        <label for="priority_notes_{{ item.requirement_id }}">Notes</label>
-                        <textarea id="priority_notes_{{ item.requirement_id }}"
-                                  name="priority_notes_{{ item.requirement_id }}"
-                                  rows="2">{{ item.priority_notes or "" }}</textarea>
-                    </div>
-                </article>
+                            <p class="requirement-text">{{ item.text }}</p>
+
+                            <p class="muted">
+                                Suggested starting priority:
+                                {{ item.initial_priority|title }}
+                                {% if item.match_classification %}
+                                    · Match:
+                                    {{ item.match_classification
+                                        |replace("_", " ")|title }}
+                                {% endif %}
+                            </p>
+
+                            <div class="form-field">
+                                <label for="priority_{{ item.requirement_id }}">
+                                    Emphasis in your resume
+                                </label>
+                                <select
+                                    id="priority_{{ item.requirement_id }}"
+                                    name="priority_{{ item.requirement_id }}">
+                                    {% for choice in ["high", "medium", "low"] %}
+                                        <option value="{{ choice }}"
+                                            {% if item.priority == choice %}selected{% endif %}>
+                                            {{ choice|title }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+
+                            <div class="form-field">
+                                <label for="priority_notes_{{ item.requirement_id }}">
+                                    Optional notes
+                                </label>
+                                <textarea
+                                    id="priority_notes_{{ item.requirement_id }}"
+                                    name="priority_notes_{{ item.requirement_id }}"
+                                    rows="2"
+                                    placeholder="Add a note only if it helps explain your choice.">{{ item.priority_notes or "" }}</textarea>
+                            </div>
+                        </article>
+                    {% endfor %}
+                </details>
             {% endfor %}
 
+            <div class="notice notice-warning">
+                Saving a changed priority or note resets the plan to
+                needs review. An unchanged save preserves its current
+                review status.
+            </div>
+
             <label class="checkbox-label">
-                <input type="checkbox" name="mark_priorities_reviewed" value="true">
+                <input type="checkbox"
+                       name="mark_priorities_reviewed"
+                       value="true">
                 I have reviewed every requirement and its priority.
             </label>
+
+            <p class="form-note">
+                Check this only when you have reviewed the entire plan and
+                want to mark it reviewed. You can save changes without
+                checking this box.
+            </p>
+
             <div class="form-actions">
-                <button class="button button-primary" type="submit">Save priorities</button>
+                <button class="button button-primary" type="submit">
+                    Save priorities
+                </button>
             </div>
         </form>
     {% endif %}

@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+import yaml
 
 pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
@@ -208,3 +209,195 @@ def test_unknown_human_review_type_returns_404(
     response = client.post(f"/resumes/{job_id}/human-review/unknown")
 
     assert response.status_code == 404
+
+
+def test_priority_plan_is_grouped_and_notes_are_optional(
+    tmp_path: Path,
+) -> None:
+    client = make_client(tmp_path)
+    job_id = import_job(client)
+
+    priority_path = tmp_path / "job-postings" / "priorities" / f"{job_id}.yaml"
+    priority_path.parent.mkdir(parents=True, exist_ok=True)
+
+    priority_path.write_text(
+        yaml.safe_dump(
+            {
+                "prioritization_version": 1,
+                "job_id": job_id,
+                "review_status": "needs_user_review",
+                "requirements": [
+                    {
+                        "requirement_id": "REQ-001",
+                        "text": "Administer Linux systems.",
+                        "classification": "required",
+                        "priority": "high",
+                        "initial_priority": "high",
+                        "match_classification": "strong",
+                        "priority_review_status": "needs_review",
+                        "priority_notes": "",
+                    },
+                    {
+                        "requirement_id": "REQ-002",
+                        "text": "Support Python automation.",
+                        "classification": "preferred",
+                        "priority": "medium",
+                        "initial_priority": "medium",
+                        "match_classification": "partial",
+                        "priority_review_status": "needs_review",
+                        "priority_notes": "",
+                    },
+                    {
+                        "requirement_id": "REQ-003",
+                        "text": "Communicate technical findings.",
+                        "classification": "inferred",
+                        "priority": "low",
+                        "initial_priority": "low",
+                        "match_classification": "potential",
+                        "priority_review_status": "needs_review",
+                        "priority_notes": "",
+                    },
+                ],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    response = client.get(f"/resumes/{job_id}")
+
+    assert response.status_code == 200
+    assert "<details" in response.text
+    assert "Required" in response.text
+    assert "Preferred" in response.text
+    assert "Inferred" in response.text
+    assert "0 of 3" in response.text
+    assert "Optional notes" in response.text
+    assert "You can save changes without" in response.text
+
+
+def test_priority_save_displays_confirmation_and_persists_changes(
+    tmp_path: Path,
+) -> None:
+    client = make_client(tmp_path)
+    job_id = import_job(client)
+
+    priority_path = tmp_path / "job-postings" / "priorities" / f"{job_id}.yaml"
+    priority_path.parent.mkdir(parents=True, exist_ok=True)
+
+    priority_path.write_text(
+        yaml.safe_dump(
+            {
+                "prioritization_version": 1,
+                "job_id": job_id,
+                "review_status": "needs_user_review",
+                "requirements": [
+                    {
+                        "requirement_id": "REQ-001",
+                        "text": "Administer Linux systems.",
+                        "classification": "required",
+                        "priority": "high",
+                        "initial_priority": "high",
+                        "match_classification": "strong",
+                        "priority_review_status": "needs_review",
+                        "priority_notes": "",
+                    },
+                    {
+                        "requirement_id": "REQ-002",
+                        "text": "Support Python automation.",
+                        "classification": "preferred",
+                        "priority": "medium",
+                        "initial_priority": "medium",
+                        "match_classification": "partial",
+                        "priority_review_status": "needs_review",
+                        "priority_notes": "",
+                    },
+                ],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    response = client.post(
+        f"/resumes/{job_id}/priorities/update",
+        data={
+            "priority_REQ-001": "medium",
+            "priority_notes_REQ-001": "",
+            "priority_REQ-002": "high",
+            "priority_notes_REQ-002": "",
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/resumes/{job_id}?saved=priorities-saved"
+
+    detail = client.get(response.headers["location"])
+
+    assert detail.status_code == 200
+    assert "Priority changes saved." in detail.text
+
+    stored = yaml.safe_load(priority_path.read_text(encoding="utf-8"))
+
+    assert stored["review_status"] == "needs_user_review"
+    assert stored["requirements"][0]["priority"] == "medium"
+    assert stored["requirements"][1]["priority"] == "high"
+    assert all(item["priority_review_status"] == "needs_review" for item in stored["requirements"])
+
+
+def test_priority_review_completion_displays_confirmation(
+    tmp_path: Path,
+) -> None:
+    client = make_client(tmp_path)
+    job_id = import_job(client)
+
+    priority_path = tmp_path / "job-postings" / "priorities" / f"{job_id}.yaml"
+    priority_path.parent.mkdir(parents=True, exist_ok=True)
+
+    priority_path.write_text(
+        yaml.safe_dump(
+            {
+                "prioritization_version": 1,
+                "job_id": job_id,
+                "review_status": "needs_user_review",
+                "requirements": [
+                    {
+                        "requirement_id": "REQ-001",
+                        "text": "Administer Linux systems.",
+                        "classification": "required",
+                        "priority": "high",
+                        "initial_priority": "high",
+                        "match_classification": "strong",
+                        "priority_review_status": "needs_review",
+                        "priority_notes": "",
+                    }
+                ],
+            },
+            sort_keys=False,
+        ),
+        encoding="utf-8",
+    )
+
+    response = client.post(
+        f"/resumes/{job_id}/priorities/update",
+        data={
+            "priority_REQ-001": "high",
+            "priority_notes_REQ-001": "",
+            "mark_priorities_reviewed": "true",
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/resumes/{job_id}?saved=priorities-reviewed"
+
+    detail = client.get(response.headers["location"])
+
+    assert detail.status_code == 200
+    assert "Priority plan saved and marked reviewed." in detail.text
+
+    stored = yaml.safe_load(priority_path.read_text(encoding="utf-8"))
+
+    assert stored["review_status"] == "reviewed"
+    assert stored["requirements"][0]["priority_review_status"] == "reviewed"

@@ -129,6 +129,49 @@ def _load_studio_context(
     standard_outputs = _read_yaml_mapping(standard_manifest)
     tailored_outputs = _read_yaml_mapping(tailored_manifest)
 
+    priority_groups = []
+
+    if priority_plan:
+        for classification in ("required", "preferred", "inferred"):
+            items = [
+                item
+                for item in priority_plan.get("requirements", [])
+                if item.get("classification") == classification
+            ]
+
+            if items:
+                reviewed_count = sum(
+                    item.get("priority_review_status") == "reviewed" for item in items
+                )
+
+                priority_groups.append(
+                    {
+                        "classification": classification,
+                        "items": items,
+                        "count": len(items),
+                        "reviewed_count": reviewed_count,
+                    }
+                )
+
+    priority_total = len(priority_plan.get("requirements", [])) if priority_plan else 0
+
+    priority_reviewed = (
+        sum(
+            item.get("priority_review_status") == "reviewed"
+            for item in priority_plan.get("requirements", [])
+        )
+        if priority_plan
+        else 0
+    )
+
+    saved_messages = {
+        "priorities-saved": (
+            "Priority changes saved. If you changed any values, the plan needs review again."
+        ),
+        "priorities-reviewed": ("Priority plan saved and marked reviewed."),
+    }
+    success = saved_messages.get(request.query_params.get("saved"))
+
     return {
         "request": request,
         "posting": posting,
@@ -145,6 +188,10 @@ def _load_studio_context(
         "tailored_manifest": tailored_outputs,
         "review_report": review_report,
         "error": error,
+        "priority_groups": priority_groups,
+        "priority_total": priority_total,
+        "priority_reviewed": priority_reviewed,
+        "success": success,
     }
 
 
@@ -169,9 +216,19 @@ def _render_studio(
     )
 
 
-def _redirect(job_id: str) -> RedirectResponse:
+def _redirect(
+    job_id: str,
+    *,
+    saved: str | None = None,
+) -> RedirectResponse:
+    """Redirect to the job's Resume Studio page with optional feedback."""
+    url = f"/resumes/{job_id}"
+
+    if saved:
+        url = f"{url}?saved={saved}"
+
     return RedirectResponse(
-        url=f"/resumes/{job_id}",
+        url=url,
         status_code=303,
     )
 
@@ -320,7 +377,14 @@ async def priority_update(
     except WORKFLOW_ERRORS as exc:
         return _render_studio(request, job_id, error=str(exc), status_code=400)
 
-    return _redirect(job_id)
+    return _redirect(
+        job_id,
+        saved=(
+            "priorities-reviewed"
+            if _checked(form, "mark_priorities_reviewed")
+            else "priorities-saved"
+        ),
+    )
 
 
 @router.post("/{job_id}/tailoring/create")

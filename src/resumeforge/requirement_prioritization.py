@@ -100,13 +100,16 @@ def _priority_path(root: Path, job_id: str) -> Path:
     return root / "job-postings" / "priorities" / f"{job_id}.yaml"
 
 
-def create_priority_draft(
+def build_priority_plan(
     root: str | Path,
     job_id: str,
-    *,
-    overwrite: bool = False,
-) -> Path:
-    """Create a user-editable priority plan from reviewed job data."""
+) -> dict[str, Any]:
+    """Build a new priority plan in memory without writing or overwriting it.
+
+    This function intentionally preserves the core builder's existing source
+    compatibility. Resume Studio applies stricter source-approval checks at
+    its service boundary before calling this function.
+    """
     job_id = _safe_job_id(job_id)
     project_root = Path(root).expanduser().resolve()
 
@@ -236,7 +239,7 @@ def create_priority_draft(
             "analysis: " + ", ".join(sorted(unmatched_ids))
         )
 
-    plan = {
+    return {
         "prioritization_version": PRIORITIZATION_VERSION,
         "job_id": job_id,
         "created_at": datetime.now(UTC).replace(microsecond=0).isoformat(),
@@ -244,16 +247,20 @@ def create_priority_draft(
         "source_analysis": str(analysis_path.relative_to(project_root)),
         "source_match_report": str(match_path.relative_to(project_root)),
         "priority_definitions": {
-            "high": "Give this requirement substantial emphasis when "
-            "selecting and presenting relevant evidence.",
-            "medium": "Consider this requirement when selecting and ordering relevant evidence.",
-            "low": "Include relevant evidence when useful and space permits.",
+            "high": (
+                "Give this requirement substantial emphasis when "
+                "selecting and presenting relevant evidence."
+            ),
+            "medium": ("Consider this requirement when selecting and ordering relevant evidence."),
+            "low": ("Include relevant evidence when useful and space permits."),
         },
         "classification_definitions": {
             "required": "Explicitly mandatory in the job posting.",
             "preferred": "Explicitly desirable but not mandatory.",
-            "inferred": "Likely relevant based on context, but not "
-            "explicitly stated as mandatory or preferred.",
+            "inferred": (
+                "Likely relevant based on context, but not "
+                "explicitly stated as mandatory or preferred."
+            ),
         },
         "requirements": requirements,
         "instructions": (
@@ -266,7 +273,19 @@ def create_priority_draft(
         ),
     }
 
-    path = _priority_path(project_root, job_id)
+
+def create_priority_draft(
+    root: str | Path,
+    job_id: str,
+    *,
+    overwrite: bool = False,
+) -> Path:
+    """Create and save a user-editable priority plan."""
+    project_root = Path(root).expanduser().resolve()
+    validated_id = _safe_job_id(job_id)
+    plan = build_priority_plan(project_root, validated_id)
+
+    path = _priority_path(project_root, validated_id)
     _write_yaml(path, plan, overwrite=overwrite)
     return path
 
@@ -381,11 +400,10 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     show_parser.add_argument("job_id")
 
-    validate_parser = commands.add_parser(
+    commands.add_parser(
         "validate",
         help="Check that every requirement priority has been reviewed.",
-    )
-    validate_parser.add_argument("job_id")
+    ).add_argument("job_id")
 
     return parser
 

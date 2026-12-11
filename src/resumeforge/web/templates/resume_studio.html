@@ -195,6 +195,59 @@
             </form>
         </section>
     {% else %}
+
+        {% if priority_source_current is sameas false %}
+            <div class="notice notice-warning" role="alert">
+                <strong>Priority plan is out of date.</strong>
+                <p>
+                    {{ priority_source_error or
+                        "The approved job analysis or match report has changed since this priority plan was created." }}
+                </p>
+                <p>
+                    Refresh the plan before reviewing priorities or continuing
+                    to tailoring. Existing priorities and notes will be
+                    preserved where their requirement IDs still exist.
+                </p>
+            </div>
+        {% elif priority_source_current is sameas none %}
+            <div class="notice notice-warning" role="alert">
+                <strong>Approved job sources could not be verified.</strong>
+                <p>
+                    Review the job analysis and match report before using
+                    this priority plan for tailoring.
+                </p>
+            </div>
+        {% endif %}
+
+        <section class="panel">
+            <div class="section-heading">
+                <h3>Priority plan maintenance</h3>
+                {% if priority_source_current is sameas true %}
+                    <span class="status">Source current</span>
+                {% else %}
+                    <span class="status">Refresh required</span>
+                {% endif %}
+            </div>
+
+            <p>
+                Refresh compares the saved plan with the currently approved
+                job analysis and match report. Existing priorities and notes
+                are retained for requirements that remain in the source.
+            </p>
+
+            <p>
+                Requirements removed from the source are preserved in a
+                historical archive. They are not silently deleted.
+            </p>
+
+            <form method="post"
+                  action="/resumes/{{ job_id }}/priorities/refresh">
+                <button class="button button-secondary" type="submit">
+                    Refresh priority plan
+                </button>
+            </form>
+        </section>
+
         <section class="panel">
             <h3>Review progress</h3>
             <p>
@@ -209,6 +262,14 @@
                 need to change a suggestion that already looks appropriate.
                 Notes are optional.
             </p>
+
+            {% if unacknowledged_archive_count > 0 %}
+                <p class="notice notice-warning">
+                    {{ unacknowledged_archive_count }} archived requirement(s)
+                    still need acknowledgment before this priority plan can
+                    be marked reviewed.
+                </p>
+            {% endif %}
         </section>
 
         <form class="panel form-panel" method="post"
@@ -270,29 +331,125 @@
                                     name="priority_notes_{{ item.requirement_id }}"
                                     rows="2"
                                     placeholder="Add a note only if it helps explain your choice.">{{ item.priority_notes or "" }}</textarea>
+                                <p class="muted">
+                                    You can save changes without adding notes. Notes are optional and are
+                                    only needed when you want to explain a priority choice.
+                                </p>
                             </div>
                         </article>
                     {% endfor %}
                 </details>
             {% endfor %}
 
+            {% if archived_requirements %}
+                <section class="panel archive-panel">
+                    <div class="section-heading">
+                        <h3>Archived requirements</h3>
+                        <span class="status">
+                            {{ archived_requirements|length }} archived
+                        </span>
+                    </div>
+
+                    <p>
+                        These requirements were present in an earlier
+                        approved version of the job analysis but are no
+                        longer present in the current source. Their
+                        original text and priority information are retained
+                        for historical reference.
+                    </p>
+
+                    <p class="form-note">
+                        Review each archived item and acknowledge that you
+                        have seen its removal. Acknowledgment does not
+                        delete the item or restore it to the active plan.
+                    </p>
+
+                    {% for item in archived_requirements %}
+                        <article class="panel requirement-card">
+                            <div class="section-heading">
+                                <strong>{{ item.requirement_id }}</strong>
+                                <span class="status">
+                                    {{ "Acknowledged" if item.acknowledged else "Acknowledgment required" }}
+                                </span>
+                            </div>
+
+                            <p class="requirement-text">{{ item.text }}</p>
+
+                            <dl class="details-grid">
+                                <div>
+                                    <dt>Previous classification</dt>
+                                    <dd>
+                                        {{ item.classification|default("Unknown", true)
+                                            |replace("_", " ")|title }}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt>Previous priority</dt>
+                                    <dd>
+                                        {{ item.priority|default("Unknown", true)|title }}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt>Archived</dt>
+                                    <dd>{{ item.archived_at|default("Date unavailable", true) }}</dd>
+                                </div>
+                            </dl>
+
+                            {% if item.priority_notes %}
+                                <p>
+                                    <strong>Previous priority notes:</strong>
+                                    {{ item.priority_notes }}
+                                </p>
+                            {% endif %}
+
+                            <p class="muted">
+                                You can save changes without marking the priority plan reviewed.
+                                Reviewing the plan is a separate step.
+                            </p>
+
+                            {% if item.archive_reason %}
+                                <p class="muted">
+                                    Archive reason:
+                                    {{ item.archive_reason|replace("_", " ")|title }}
+                                </p>
+                            {% endif %}
+
+                            <label class="checkbox-label">
+                                <input
+                                    type="checkbox"
+                                    name="acknowledge_archived_{{ item.requirement_id }}"
+                                    value="true"
+                                    {% if item.acknowledged %}checked{% endif %}>
+                                I acknowledge that this requirement was removed
+                                from the current job source.
+                            </label>
+                        </article>
+                    {% endfor %}
+                </section>
+            {% endif %}
+
             <div class="notice notice-warning">
                 Saving a changed priority or note resets the plan to
                 needs review. An unchanged save preserves its current
-                review status.
+                review status. Refreshing the plan requires a fresh
+                review of the current requirements.
             </div>
 
             <label class="checkbox-label">
                 <input type="checkbox"
                        name="mark_priorities_reviewed"
-                       value="true">
-                I have reviewed every requirement and its priority.
+                       value="true"
+                       {% if priority_source_current is not sameas true
+                           or unacknowledged_archive_count > 0 %}disabled{% endif %}>
+                I have reviewed every current requirement and its priority,
+                and acknowledged every archived requirement.
             </label>
 
             <p class="form-note">
-                Check this only when you have reviewed the entire plan and
-                want to mark it reviewed. You can save changes without
-                checking this box.
+                The review action is available only when the priority plan
+                matches the currently approved job sources and every
+                archived requirement has been acknowledged. You can save
+                changes without checking this box.
             </p>
 
             <div class="form-actions">
@@ -324,9 +481,34 @@
                 reviewed priority plan. Every content item starts pending;
                 nothing is automatically included.
             </p>
+
+            {% if priority_source_current is sameas false %}
+                <p class="notice notice-warning">
+                    The priority plan is out of date. Refresh and review it
+                    before creating a tailoring draft.
+                </p>
+            {% elif priority_source_current is sameas none %}
+                <p class="notice notice-warning">
+                    Approved job sources must be available and current
+                    before creating a tailoring draft.
+                </p>
+            {% endif %}
+
+            {% if unacknowledged_archive_count > 0 %}
+                <p class="notice notice-warning">
+                    Acknowledge all archived requirements before creating
+                    a tailoring draft.
+                </p>
+            {% endif %}
+
             <form method="post" action="/resumes/{{ job_id }}/tailoring/create">
                 <button class="button button-primary" type="submit"
-                    {% if not selection or selection.status != "approved" or not priority_plan or priority_plan.review_status != "reviewed" %}disabled{% endif %}>
+                    {% if not selection
+                        or selection.status != "approved"
+                        or not priority_plan
+                        or priority_plan.review_status != "reviewed"
+                        or priority_source_current is not sameas true
+                        or unacknowledged_archive_count > 0 %}disabled{% endif %}>
                     Create tailoring draft
                 </button>
             </form>

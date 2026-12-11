@@ -481,7 +481,14 @@ def test_priority_save_without_review_does_not_mark_items_reviewed(
 
 def test_update_priority_plan_marks_every_requirement_reviewed(
     workspace: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(
+        resumes,
+        "_priority_source_state",
+        lambda root, job_id, plan: (True, None),
+    )
+
     path = write_priority_plan(workspace)
 
     result = resumes.update_resume_priority_plan(
@@ -641,6 +648,12 @@ def test_priority_validation_failure_does_not_write_plan(
     workspace: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(
+        resumes,
+        "_priority_source_state",
+        lambda root, job_id, plan: (True, None),
+    )
+
     path = write_priority_plan(workspace)
     original = path.read_bytes()
 
@@ -669,6 +682,12 @@ def test_update_tailoring_plan_requires_complete_review_before_approval(
     workspace: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(
+        resumes,
+        "_require_current_priority_plan",
+        lambda root, job_id: ({}, {}),
+    )
+
     path = write_tailoring_plan(workspace)
 
     validated: list[dict[str, Any]] = []
@@ -928,6 +947,12 @@ def test_tailoring_validation_failure_does_not_write_approval(
     workspace: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(
+        resumes,
+        "_require_current_priority_plan",
+        lambda root, job_id: ({}, {}),
+    )
+
     path = write_tailoring_plan(workspace)
     original = path.read_bytes()
 

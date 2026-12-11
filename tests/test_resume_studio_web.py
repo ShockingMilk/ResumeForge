@@ -11,6 +11,8 @@ pytest.importorskip("httpx")
 from fastapi.testclient import TestClient
 
 from resumeforge.initialization import initialize_workspace
+from resumeforge.services.jobs import approve_job_analysis
+from resumeforge.services.matching import match_job_posting
 from resumeforge.web.app import create_app
 
 
@@ -52,6 +54,41 @@ def import_job(client: TestClient) -> str:
 
     assert response.status_code == 303
     return response.headers["location"].removeprefix("/jobs/")
+
+
+def prepare_approved_job_sources(
+    client: TestClient,
+    root: Path,
+    job_id: str,
+) -> None:
+    """Create an approved analysis and explicitly reviewed match report."""
+    analyze_response = client.post(
+        f"/jobs/{job_id}/analyze",
+        follow_redirects=False,
+    )
+    assert analyze_response.status_code == 303
+
+    analysis_path = root / "job-postings" / "analyzed" / f"{job_id}.yaml"
+    analysis = yaml.safe_load(analysis_path.read_text(encoding="utf-8"))
+
+    for requirement in analysis["requirements"]:
+        requirement["review_status"] = "reviewed"
+        requirement["classification_conflict"] = False
+
+    analysis["analysis_status"] = "draft_needs_review"
+    analysis_path.write_text(
+        yaml.safe_dump(analysis, sort_keys=False),
+        encoding="utf-8",
+    )
+
+    approve_job_analysis(root, job_id)
+    match_job_posting(root, job_id)
+
+    review_response = client.post(
+        f"/jobs/{job_id}/match/review",
+        follow_redirects=False,
+    )
+    assert review_response.status_code == 303
 
 
 def test_resume_studio_index_loads_without_jobs(tmp_path: Path) -> None:
@@ -352,45 +389,33 @@ def test_priority_review_completion_displays_confirmation(
     client = make_client(tmp_path)
     job_id = import_job(client)
 
-    priority_path = tmp_path / "job-postings" / "priorities" / f"{job_id}.yaml"
-    priority_path.parent.mkdir(parents=True, exist_ok=True)
+    prepare_approved_job_sources(client, tmp_path, job_id)
 
-    priority_path.write_text(
-        yaml.safe_dump(
-            {
-                "prioritization_version": 1,
-                "job_id": job_id,
-                "review_status": "needs_user_review",
-                "requirements": [
-                    {
-                        "requirement_id": "REQ-001",
-                        "text": "Administer Linux systems.",
-                        "classification": "required",
-                        "priority": "high",
-                        "initial_priority": "high",
-                        "match_classification": "strong",
-                        "priority_review_status": "needs_review",
-                        "priority_notes": "",
-                    }
-                ],
-            },
-            sort_keys=False,
-        ),
-        encoding="utf-8",
+    create_response = client.post(
+        f"/resumes/{job_id}/priorities/create",
+        follow_redirects=False,
     )
+    assert create_response.status_code == 303
+
+    priority_path = tmp_path / "job-postings" / "priorities" / f"{job_id}.yaml"
+    plan = yaml.safe_load(priority_path.read_text(encoding="utf-8"))
+
+    form_data = {
+        "mark_priorities_reviewed": "on",
+    }
+    for item in plan["requirements"]:
+        requirement_id = item["requirement_id"]
+        form_data[f"priority_{requirement_id}"] = item["priority"]
+        form_data[f"priority_notes_{requirement_id}"] = ""
 
     response = client.post(
         f"/resumes/{job_id}/priorities/update",
-        data={
-            "priority_REQ-001": "high",
-            "priority_notes_REQ-001": "",
-            "mark_priorities_reviewed": "true",
-        },
+        data=form_data,
         follow_redirects=False,
     )
 
     assert response.status_code == 303
-    assert response.headers["location"] == f"/resumes/{job_id}?saved=priorities-reviewed"
+    assert response.headers["location"] == (f"/resumes/{job_id}?saved=priorities-reviewed")
 
     detail = client.get(response.headers["location"])
 
@@ -400,4 +425,4 @@ def test_priority_review_completion_displays_confirmation(
     stored = yaml.safe_load(priority_path.read_text(encoding="utf-8"))
 
     assert stored["review_status"] == "reviewed"
-    assert stored["requirements"][0]["priority_review_status"] == "reviewed"
+    assert all(item["priority_review_status"] == "reviewed" for item in stored["requirements"])

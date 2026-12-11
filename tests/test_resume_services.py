@@ -213,6 +213,12 @@ def test_create_resume_tailoring_draft_returns_path_and_plan(
 
     calls: dict[str, Any] = {}
 
+    monkeypatch.setattr(
+        resumes,
+        "_require_current_priority_plan",
+        lambda root, job_id: ({}, {}),
+    )
+
     def fake_create(root, job_id, *, overwrite=False):
         calls["create"] = (root, job_id, overwrite)
         return plan_path
@@ -276,6 +282,12 @@ def test_validate_resume_tailoring_plan_loads_and_validates(
 
     calls: dict[str, Any] = {}
 
+    monkeypatch.setattr(
+        resumes,
+        "_require_current_priority_plan",
+        lambda root, job_id: ({}, {}),
+    )
+
     def fake_load(root, job_id):
         calls["load"] = (root, job_id)
         return plan
@@ -302,6 +314,12 @@ def test_generate_tailored_resume_returns_output_metadata(
     output_path = workspace / "tailored-resume.md"
     manifest_path = workspace / "tailoring-manifest.yaml"
     calls: dict[str, Any] = {}
+
+    monkeypatch.setattr(
+        resumes,
+        "_require_current_priority_plan",
+        lambda root, job_id: ({}, {}),
+    )
 
     def fake_generate(root, job_id, **kwargs):
         calls["arguments"] = (root, job_id, kwargs)

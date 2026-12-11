@@ -1,11 +1,17 @@
 """Resume Studio services shared by application interfaces."""
 
+from copy import deepcopy
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from resumeforge.job_source_validation import (
+    load_approved_job_sources,
+    priority_plan_is_current,
+)
 from resumeforge.requirement_prioritization import (
     PRIORITIES,
-    create_priority_draft,
+    build_priority_plan,
     load_priority_plan,
     validate_priority_plan,
 )
@@ -43,6 +49,97 @@ def _priority_path(root: Path, job_id: str) -> Path:
 def _tailoring_path(root: Path, job_id: str) -> Path:
     """Return the job-specific tailoring-plan path."""
     return root / "job-postings" / "tailoring" / f"{job_id}.yaml"
+
+
+def _utc_timestamp() -> str:
+    """Return a consistent UTC timestamp for workflow history."""
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
+
+
+def _priority_source_files_exist(root: Path, job_id: str) -> bool:
+    """Return whether either authoritative job source file exists."""
+    analysis_path = root / "job-postings" / "analyzed" / f"{job_id}.yaml"
+    match_path = root / "job-postings" / "matches" / f"{job_id}.yaml"
+    return analysis_path.exists() or match_path.exists()
+
+
+def _priority_source_state(
+    root: Path,
+    job_id: str,
+    plan: dict[str, Any],
+) -> tuple[bool | None, str | None]:
+    """Determine whether a saved priority plan matches approved job sources.
+
+    None means no source files exist. This preserves lightweight service
+    fixtures and legacy workspaces that have not yet imported job sources.
+    If either source exists, both must be valid and the plan must carry
+    matching source fingerprints.
+    """
+    if not _priority_source_files_exist(root, job_id):
+        return None, None
+
+    try:
+        sources = load_approved_job_sources(root, job_id)
+    except (ValueError, OSError) as error:
+        return False, str(error)
+
+    if not priority_plan_is_current(plan, sources):
+        return False, (
+            "The priority plan does not match the currently approved job "
+            "analysis and match report. Refresh the plan before reviewing "
+            "priorities or continuing to tailoring."
+        )
+
+    return True, None
+
+
+def _require_current_priority_plan(
+    root: Path,
+    job_id: str,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Require a current, reviewed priority plan with acknowledged archive."""
+    plan = load_priority_plan(root, job_id)
+    is_current, source_error = _priority_source_state(root, job_id, plan)
+
+    if is_current is not True:
+        raise ValueError(
+            source_error
+            or "Approved job sources are required. Review the job analysis "
+            "and match report before continuing."
+        )
+
+    if plan.get("review_status") != "reviewed":
+        raise ValueError("The requirement priority plan must be reviewed before tailoring.")
+
+    archived = plan.get("archived_requirements", [])
+    if not isinstance(archived, list):
+        raise ValueError("Archived priority requirements must be a list.")
+
+    unacknowledged = [
+        item.get("requirement_id", "unknown")
+        for item in archived
+        if not isinstance(item, dict) or item.get("acknowledged") is not True
+    ]
+
+    if unacknowledged:
+        raise ValueError(
+            "Acknowledge every archived requirement before continuing: " + ", ".join(unacknowledged)
+        )
+
+    validate_priority_plan(plan, job_id)
+    return plan, load_approved_job_sources(root, job_id)
+
+
+def _attach_priority_source_metadata(
+    plan: dict[str, Any],
+    sources: dict[str, Any],
+) -> None:
+    """Record the exact approved source versions represented by a plan."""
+    analysis = sources["analysis"]
+
+    plan["source_analysis_version"] = analysis.get("analysis_version")
+    plan["source_analysis_fingerprint"] = sources["analysis_fingerprint"]
+    plan["source_match_report_fingerprint"] = sources["match_report_fingerprint"]
 
 
 def _validate_mapping(
@@ -335,21 +432,149 @@ def create_resume_priority_draft(
     *,
     overwrite: bool = False,
 ) -> dict[str, Any]:
-    """Create a requirement-priority draft for a reviewed job."""
+    """Create a priority draft from explicitly approved job sources."""
     project_root = require_initialized_workspace(root)
     validated_id = validate_job_id(job_id)
 
-    path = create_priority_draft(
-        project_root,
-        validated_id,
-        overwrite=overwrite,
-    )
-    plan = load_priority_plan(project_root, validated_id)
+    sources = load_approved_job_sources(project_root, validated_id)
+    plan = build_priority_plan(project_root, validated_id)
+    _attach_priority_source_metadata(plan, sources)
+    plan["archived_requirements"] = []
+
+    path = _priority_path(project_root, validated_id)
+
+    if path.exists() and not overwrite:
+        raise ValueError(
+            f"Priority plan already exists: {path}. "
+            "Use the refresh operation to preserve existing decisions."
+        )
+
+    write_yaml(path, plan, overwrite=True)
 
     return {
         "job_id": validated_id,
         "plan_path": path,
         "plan": plan,
+        "source_current": True,
+    }
+
+
+def refresh_resume_priority_plan(
+    root: str | Path,
+    job_id: str,
+) -> dict[str, Any]:
+    """Refresh a priority plan while preserving decisions and archive history.
+
+    Existing priorities and notes are retained for requirements that remain
+    in the approved source. All current requirements require fresh review.
+    Removed requirements are retained in a permanent acknowledgment archive.
+    """
+    project_root = require_initialized_workspace(root)
+    validated_id = validate_job_id(job_id)
+
+    sources = load_approved_job_sources(project_root, validated_id)
+    refreshed = build_priority_plan(project_root, validated_id)
+
+    path = _priority_path(project_root, validated_id)
+    existing: dict[str, Any] | None = None
+
+    if path.is_file():
+        existing = load_priority_plan(project_root, validated_id)
+
+    old_by_id: dict[str, dict[str, Any]] = {}
+    previous_archive: list[dict[str, Any]] = []
+
+    if existing is not None:
+        old_by_id = _records_by_id(
+            existing.get("requirements"),
+            id_field="requirement_id",
+            description="Existing priority requirements",
+        )
+
+        archive_value = existing.get("archived_requirements", [])
+        if not isinstance(archive_value, list):
+            raise ValueError("Existing archived priority requirements must be a list.")
+
+        for archived_item in archive_value:
+            if not isinstance(archived_item, dict):
+                raise ValueError("Every archived priority requirement must be a mapping.")
+            previous_archive.append(deepcopy(archived_item))
+
+    refreshed_by_id = _records_by_id(
+        refreshed["requirements"],
+        id_field="requirement_id",
+        description="Refreshed priority requirements",
+    )
+
+    # Preserve user choices for requirements that still exist. Even when
+    # their text is unchanged, every current requirement must be reviewed
+    # again after a refresh so the user explicitly confirms the refreshed plan.
+    for requirement_id, new_item in refreshed_by_id.items():
+        old_item = old_by_id.get(requirement_id)
+
+        if old_item is None:
+            continue
+
+        if old_item.get("priority") in PRIORITIES:
+            new_item["priority"] = old_item["priority"]
+
+        old_notes = old_item.get("priority_notes", "")
+        if isinstance(old_notes, str):
+            new_item["priority_notes"] = old_notes
+
+        new_item["priority_review_status"] = "needs_review"
+
+    # Preserve the complete prior archive. It is historical information,
+    # not a transient list of currently removed requirements.
+    archive_by_id: dict[str, dict[str, Any]] = {}
+    for item in previous_archive:
+        requirement_id = item.get("requirement_id")
+        if isinstance(requirement_id, str) and requirement_id:
+            archive_by_id[requirement_id] = item
+
+    current_ids = set(refreshed_by_id)
+
+    # Newly removed requirements are copied in full from the prior plan.
+    for requirement_id, old_item in old_by_id.items():
+        if requirement_id in current_ids:
+            continue
+
+        if requirement_id in archive_by_id:
+            continue
+
+        archived_item = deepcopy(old_item)
+        archived_item["acknowledged"] = False
+        archived_item["archived_at"] = _utc_timestamp()
+        archived_item["archive_reason"] = "removed_from_current_source"
+        archive_by_id[requirement_id] = archived_item
+
+    # If a previously archived requirement reappears, retain its historical
+    # archive entry and mark that fact without treating the old entry as a
+    # current requirement.
+    for requirement_id, archived_item in archive_by_id.items():
+        if requirement_id in current_ids:
+            archived_item["reappeared_in_current_source"] = True
+
+    refreshed["requirements"] = list(refreshed_by_id.values())
+    refreshed["archived_requirements"] = list(archive_by_id.values())
+    refreshed["review_status"] = "needs_user_review"
+    refreshed["refreshed_at"] = _utc_timestamp()
+    _attach_priority_source_metadata(refreshed, sources)
+
+    write_yaml(path, refreshed, overwrite=True)
+
+    return {
+        "job_id": validated_id,
+        "plan_path": path,
+        "plan": refreshed,
+        "source_current": True,
+        "preserved_requirement_count": sum(
+            requirement_id in old_by_id for requirement_id in current_ids
+        ),
+        "new_requirement_count": sum(
+            requirement_id not in old_by_id for requirement_id in current_ids
+        ),
+        "archived_requirement_count": len(refreshed["archived_requirements"]),
     }
 
 
@@ -357,15 +582,33 @@ def get_resume_priority_plan(
     root: str | Path,
     job_id: str,
 ) -> dict[str, Any]:
-    """Load a job's requirement-priority plan."""
+    """Load a priority plan and report whether it matches approved sources."""
     project_root = require_initialized_workspace(root)
     validated_id = validate_job_id(job_id)
     plan = load_priority_plan(project_root, validated_id)
+
+    source_current, source_error = _priority_source_state(
+        project_root,
+        validated_id,
+        plan,
+    )
+
+    archived = plan.get("archived_requirements", [])
+    if not isinstance(archived, list):
+        archived = []
+
+    unacknowledged_count = sum(
+        not isinstance(item, dict) or item.get("acknowledged") is not True for item in archived
+    )
 
     return {
         "job_id": validated_id,
         "plan_path": _priority_path(project_root, validated_id),
         "plan": plan,
+        "source_current": source_current,
+        "source_error": source_error,
+        "archived_count": len(archived),
+        "unacknowledged_archive_count": unacknowledged_count,
     }
 
 
@@ -375,14 +618,15 @@ def update_resume_priority_plan(
     *,
     priorities: dict[str, str],
     notes: dict[str, str] | None = None,
+    acknowledge_archived: list[str] | None = None,
     mark_reviewed: bool = False,
 ) -> dict[str, Any]:
-    """Save requirement priorities and optionally complete their review.
+    """Save priorities, archive acknowledgments, and optional review status.
 
-    Actual priority or note changes invalidate the previous review. An
-    unchanged submission preserves the current review state. The plan is
-    marked reviewed only when the caller explicitly requests it, submits
-    every requirement, and the core validator accepts the result.
+    Priority or note changes invalidate the review of every current
+    requirement. Archive acknowledgments are recorded individually.
+    A plan cannot be marked reviewed unless its source fingerprints are
+    current and every archive entry has been acknowledged.
     """
     project_root = require_initialized_workspace(root)
     validated_id = validate_job_id(job_id)
@@ -395,6 +639,17 @@ def update_resume_priority_plan(
         "Requirement priority notes",
     )
 
+    if acknowledge_archived is None:
+        acknowledge_archived = []
+
+    if not isinstance(acknowledge_archived, list) or any(
+        not isinstance(item, str) or not item.strip() for item in acknowledge_archived
+    ):
+        raise ValueError("Archived requirement acknowledgments must be a list of IDs.")
+
+    if len(acknowledge_archived) != len(set(acknowledge_archived)):
+        raise ValueError("Archived requirement acknowledgment IDs must be unique.")
+
     if not isinstance(mark_reviewed, bool):
         raise ValueError("mark_reviewed must be a boolean.")
 
@@ -402,6 +657,11 @@ def update_resume_priority_plan(
         plan.get("requirements"),
         id_field="requirement_id",
         description="Priority requirements",
+    )
+    archived_by_id = _records_by_id(
+        plan.get("archived_requirements", []),
+        id_field="requirement_id",
+        description="Archived priority requirements",
     )
 
     known_ids = set(requirements_by_id)
@@ -414,6 +674,13 @@ def update_resume_priority_plan(
     if unknown_notes:
         raise ValueError("Unknown requirement IDs in notes: " + ", ".join(unknown_notes))
 
+    unknown_archive_ids = _unknown_ids(
+        {item: True for item in acknowledge_archived},
+        set(archived_by_id),
+    )
+    if unknown_archive_ids:
+        raise ValueError("Unknown archived requirement IDs: " + ", ".join(unknown_archive_ids))
+
     changed = False
 
     for requirement_id, priority in priorities.items():
@@ -421,7 +688,6 @@ def update_resume_priority_plan(
             raise ValueError(f"Invalid priority for {requirement_id}: {priority!r}")
 
         item = requirements_by_id[requirement_id]
-
         if item.get("priority") != priority:
             item["priority"] = priority
             changed = True
@@ -437,8 +703,13 @@ def update_resume_priority_plan(
             item["priority_notes"] = normalized_note
             changed = True
 
-    # A real edit invalidates the previous review for the entire plan.
-    # Merely submitting unchanged values does not alter review state.
+    for requirement_id in acknowledge_archived:
+        archived_item = archived_by_id[requirement_id]
+        if archived_item.get("acknowledged") is not True:
+            archived_item["acknowledged"] = True
+            archived_item["acknowledged_at"] = _utc_timestamp()
+            changed = True
+
     if changed:
         for item in requirements_by_id.values():
             item["priority_review_status"] = "needs_review"
@@ -448,8 +719,32 @@ def update_resume_priority_plan(
     if mark_reviewed:
         if set(priorities) != known_ids:
             raise ValueError(
-                "Review every requirement in this submission before "
-                "marking the priority plan reviewed."
+                "Review every requirement in this submission "
+                "before marking the priority plan reviewed."
+            )
+
+        source_current, source_error = _priority_source_state(
+            project_root,
+            validated_id,
+            plan,
+        )
+
+        if source_current is not True:
+            raise ValueError(
+                source_error
+                or "Approved job sources are required before the priority "
+                "plan can be marked reviewed."
+            )
+
+        unacknowledged = [
+            requirement_id
+            for requirement_id, item in archived_by_id.items()
+            if item.get("acknowledged") is not True
+        ]
+        if unacknowledged:
+            raise ValueError(
+                "Acknowledge every archived requirement before marking "
+                "the priority plan reviewed: " + ", ".join(sorted(unacknowledged))
             )
 
         for item in requirements_by_id.values():
@@ -475,9 +770,11 @@ def create_resume_tailoring_draft(
     *,
     overwrite: bool = False,
 ) -> dict[str, Any]:
-    """Create a tailoring draft and return its path and loaded contents."""
+    """Create a tailoring draft from current, reviewed workflow sources."""
     project_root = require_initialized_workspace(root)
     validated_id = validate_job_id(job_id)
+
+    _require_current_priority_plan(project_root, validated_id)
 
     plan_path = create_tailoring_draft(
         project_root,
@@ -635,6 +932,8 @@ def update_resume_tailoring_plan(
                 "The tailoring plan must be reviewed in this submission before it can be approved."
             )
 
+        _require_current_priority_plan(project_root, validated_id)
+
         plan["approval_status"] = "approved"
         validate_tailoring_plan(project_root, plan, validated_id)
 
@@ -656,6 +955,9 @@ def validate_resume_tailoring_plan(
     """Load and validate a tailoring plan against its source records."""
     project_root = require_initialized_workspace(root)
     validated_id = validate_job_id(job_id)
+
+    _require_current_priority_plan(project_root, validated_id)
+
     plan = load_tailoring_plan(project_root, validated_id)
 
     validate_tailoring_plan(
@@ -684,6 +986,7 @@ def generate_tailored_resume(
     project_root = require_initialized_workspace(root)
     validated_id = validate_job_id(job_id)
 
+    _require_current_priority_plan(project_root, validated_id)
     output_path, manifest_path = generate_tailored_resume_core(
         project_root,
         validated_id,

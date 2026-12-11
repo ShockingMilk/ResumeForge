@@ -33,6 +33,7 @@ from resumeforge.services.resumes import (
     get_resume_tailoring_plan,
     list_resume_profiles_for_workspace,
     record_resume_human_review,
+    refresh_resume_priority_plan,
     review_generated_resume,
     update_resume_priority_plan,
     update_resume_selection,
@@ -106,6 +107,11 @@ def _load_studio_context(
     priority_path = root / PRIORITY_DIRECTORY / f"{job_id}.yaml"
     tailoring_path = root / TAILORING_DIRECTORY / f"{job_id}.yaml"
 
+    priority_source_current = None
+    priority_source_error = None
+    archived_requirements = []
+    unacknowledged_archive_count = 0
+
     selection = None
     priority_plan = None
     tailoring_plan = None
@@ -114,7 +120,15 @@ def _load_studio_context(
         selection = get_resume_selection(root, job_id)["selection"]
 
     if priority_path.is_file():
-        priority_plan = get_resume_priority_plan(root, job_id)["plan"]
+        priority_result = get_resume_priority_plan(root, job_id)
+        priority_plan = priority_result["plan"]
+        priority_source_current = priority_result["source_current"]
+        priority_source_error = priority_result["source_error"]
+        archived_requirements = priority_plan.get(
+            "archived_requirements",
+            [],
+        )
+        unacknowledged_archive_count = priority_result["unacknowledged_archive_count"]
 
     if tailoring_path.is_file():
         tailoring_plan = get_resume_tailoring_plan(root, job_id)["plan"]
@@ -192,6 +206,14 @@ def _load_studio_context(
         "priority_total": priority_total,
         "priority_reviewed": priority_reviewed,
         "success": success,
+        "priorities-refreshed": (
+            "Priority plan refreshed. Existing priorities and notes were "
+            "preserved where possible; current requirements need fresh review."
+        ),
+        "priority_source_current": priority_source_current,
+        "priority_source_error": priority_source_error,
+        "archived_requirements": archived_requirements,
+        "unacknowledged_archive_count": unacknowledged_archive_count,
     }
 
 
@@ -335,6 +357,23 @@ async def priority_create(
     return _redirect(job_id)
 
 
+@router.post("/{job_id}/priorities/refresh")
+async def priority_refresh(
+    request: Request,
+    job_id: str,
+) -> Response:
+    """Refresh priorities while preserving decisions and archiving removals."""
+    try:
+        refresh_resume_priority_plan(
+            request.app.state.workspace_root,
+            job_id,
+        )
+    except WORKFLOW_ERRORS as exc:
+        return _render_studio(request, job_id, error=str(exc), status_code=400)
+
+    return _redirect(job_id, saved="priorities-refreshed")
+
+
 @router.post("/{job_id}/priorities/update")
 async def priority_update(
     request: Request,
@@ -351,6 +390,12 @@ async def priority_update(
 
         priorities: dict[str, str] = {}
         notes: dict[str, str] = {}
+
+        acknowledge_archived = [
+            item["requirement_id"]
+            for item in current.get("archived_requirements", [])
+            if _checked(form, f"acknowledge_archived_{item['requirement_id']}")
+        ]
 
         for item in current["requirements"]:
             requirement_id = item["requirement_id"]
@@ -372,6 +417,7 @@ async def priority_update(
             job_id,
             priorities=priorities,
             notes=notes,
+            acknowledge_archived=acknowledge_archived,
             mark_reviewed=_checked(form, "mark_priorities_reviewed"),
         )
     except WORKFLOW_ERRORS as exc:

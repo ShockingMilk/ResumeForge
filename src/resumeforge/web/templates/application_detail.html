@@ -1,0 +1,480 @@
+{% extends "base.html" %}
+
+{% block title %}
+    {{ application.title or "Application" }} · Application Tracker
+{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <p class="eyebrow">APPLICATION TRACKER</p>
+    <h1>{{ application.title or "Untitled position" }}</h1>
+    <p class="lead">
+        {{ application.company or "Company not specified" }}
+        {% if application.location %} · {{ application.location }}{% endif %}
+    </p>
+</section>
+
+{% if error %}
+    <div class="notice notice-error" role="alert">{{ error }}</div>
+{% endif %}
+
+{% if success %}
+    <div class="notice notice-success" role="status">{{ success }}</div>
+{% endif %}
+
+<section class="panel">
+    <div class="section-heading">
+        <div>
+            <p class="eyebrow">CURRENT APPLICATION</p>
+            <h2>{{ application.application_id }}</h2>
+        </div>
+        <span class="status">
+            {{ application.status|replace("_", " ")|title }}
+        </span>
+    </div>
+
+    <dl class="details-grid">
+        <div>
+            <dt>Company</dt>
+            <dd>{{ application.company or "Not specified" }}</dd>
+        </div>
+        <div>
+            <dt>Location</dt>
+            <dd>{{ application.location or "Not specified" }}</dd>
+        </div>
+        <div>
+            <dt>Job ID</dt>
+            <dd class="path-value">{{ application.job_id }}</dd>
+        </div>
+        <div>
+            <dt>Created</dt>
+            <dd>{{ application.created_at }}</dd>
+        </div>
+        <div>
+            <dt>Last updated</dt>
+            <dd>{{ application.updated_at }}</dd>
+        </div>
+        <div>
+            <dt>Snapshots</dt>
+            <dd>{{ application.snapshots|length }}</dd>
+        </div>
+    </dl>
+
+    {% if application.url %}
+        <p>
+            Original posting:
+            <a
+                href="{{ application.url }}"
+                target="_blank"
+                rel="noopener noreferrer"
+            >{{ application.url }}</a>
+        </p>
+    {% endif %}
+
+    <div class="form-actions">
+        <a
+            class="button button-secondary"
+            href="/jobs/{{ application.job_id }}"
+        >
+            Open Job Workspace
+        </a>
+        <a
+            class="button button-secondary"
+            href="/resumes/{{ application.job_id }}"
+        >
+            Open Resume Studio
+        </a>
+    </div>
+</section>
+
+<section class="section-block">
+    <div class="section-heading">
+        <div>
+            <h2>Update application status</h2>
+            <p class="muted">
+                A status change is recorded as a new application event.
+            </p>
+        </div>
+    </div>
+
+    <section class="panel">
+        <form
+            method="post"
+            action="/applications/{{ application.application_id }}/status"
+        >
+            <div class="form-group">
+                <label for="application-status">New status</label>
+                <select
+                    id="application-status"
+                    name="status"
+                    required
+                >
+                    {% for status in statuses %}
+                        <option
+                            value="{{ status }}"
+                            {% if status == application.status %}selected{% endif %}
+                        >
+                            {{ status|replace("_", " ")|title }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="status-note">Optional note</label>
+                <textarea
+                    id="status-note"
+                    name="note"
+                    rows="3"
+                    maxlength="4000"
+                    placeholder="Add context for this status change."
+                ></textarea>
+            </div>
+
+            <div class="form-actions">
+                <button class="button button-primary" type="submit">
+                    Save status
+                </button>
+            </div>
+        </form>
+    </section>
+</section>
+
+<section class="section-block">
+    <div class="section-heading">
+        <div>
+            <h2>Record an event or note</h2>
+            <p class="muted">
+                Record interviews, recruiter contact, follow-ups, decisions,
+                and other milestones.
+            </p>
+        </div>
+    </div>
+
+    <section class="panel">
+        <form
+            method="post"
+            action="/applications/{{ application.application_id }}/events"
+        >
+            <div class="form-group">
+                <label for="event-type">Event type</label>
+                <input
+                    id="event-type"
+                    type="text"
+                    name="event_type"
+                    value="note"
+                    maxlength="40"
+                    pattern="[a-z][a-z0-9_]*"
+                    required
+                >
+                <p class="muted">
+                    Lowercase letters, numbers, and underscores.
+                    Examples: interview, recruiter_contact, follow_up, note.
+                </p>
+            </div>
+
+            <div class="form-group">
+                <label for="event-date">Event date</label>
+                <input
+                    id="event-date"
+                    type="date"
+                    name="occurred_on"
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="event-note">Notes</label>
+                <textarea
+                    id="event-note"
+                    name="note"
+                    rows="4"
+                    maxlength="4000"
+                    placeholder="Record the details of this event."
+                ></textarea>
+            </div>
+
+            <div class="form-actions">
+                <button class="button button-primary" type="submit">
+                    Record event
+                </button>
+            </div>
+        </form>
+    </section>
+</section>
+
+<section class="section-block">
+    <div class="section-heading">
+        <div>
+            <h2>Application event history</h2>
+            <p class="muted">
+                {{ events|length }} event(s) in the append-only history.
+            </p>
+        </div>
+    </div>
+
+    {% if event_issues %}
+        <div class="notice notice-error" role="alert">
+            <strong>Event history integrity warning</strong>
+            <ul>
+                {% for issue in event_issues %}
+                    <li>{{ issue }}</li>
+                {% endfor %}
+            </ul>
+            Existing events are shown for investigation. New events may be
+            rejected until the history is repaired through an appropriate
+            recovery process.
+        </div>
+    {% endif %}
+
+    {% if events %}
+        <section class="panel">
+            <div class="record-list">
+                {% for event in events|reverse %}
+                    <article class="record-row">
+                        <div>
+                            <strong>
+                                {{ event.event_type|replace("_", " ")|title }}
+                            </strong>
+                            <span class="record-meta">
+                                {{ event.timestamp }}
+                                · {{ event.event_id }}
+                            </span>
+
+                            {% if event.payload.occurred_on %}
+                                <span class="record-meta">
+                                    Event date: {{ event.payload.occurred_on }}
+                                </span>
+                            {% endif %}
+
+                            {% if event.payload.note %}
+                                <p>{{ event.payload.note }}</p>
+                            {% endif %}
+
+                            {% if event.event_type == "status_changed" %}
+                                <p class="record-meta">
+                                    {{ event.payload.from|title }}
+                                    → {{ event.payload.to|title }}
+                                </p>
+                            {% endif %}
+
+                            {% if event.event_type == "snapshot_captured" %}
+                                <p class="record-meta">
+                                    Snapshot:
+                                    <a
+                                        href="/applications/{{ application.application_id }}/snapshots/{{ event.payload.snapshot_id }}"
+                                    >{{ event.payload.snapshot_id }}</a>
+                                </p>
+                            {% endif %}
+                        </div>
+                        <span class="status">#{{ event.sequence }}</span>
+                    </article>
+                {% endfor %}
+            </div>
+        </section>
+    {% else %}
+        <section class="panel empty-state">
+            <p>No application events are available.</p>
+        </section>
+    {% endif %}
+</section>
+
+<section class="section-block">
+    <div class="section-heading">
+        <div>
+            <h2>Historical snapshots</h2>
+            <p class="muted">
+                Preserve the current application inputs and generated artifacts.
+            </p>
+        </div>
+    </div>
+
+    <section class="panel">
+        <form
+            method="post"
+            action="/applications/{{ application.application_id }}/snapshots"
+        >
+            <div class="form-group">
+                <label for="snapshot-note">Snapshot note (optional)</label>
+                <textarea
+                    id="snapshot-note"
+                    name="note"
+                    rows="2"
+                    maxlength="4000"
+                    placeholder="Describe why this snapshot is being captured."
+                ></textarea>
+            </div>
+
+            <div class="form-actions">
+                <button class="button button-primary" type="submit">
+                    Capture snapshot
+                </button>
+            </div>
+        </form>
+    </section>
+
+    {% if application.snapshots %}
+        <section class="panel">
+            <div class="record-list">
+                {% for item in application.snapshots|reverse %}
+                    <a
+                        class="record-row"
+                        href="/applications/{{ application.application_id }}/snapshots/{{ item.snapshot_id }}"
+                    >
+                        <div>
+                            <strong>{{ item.snapshot_id }}</strong>
+                            <span class="record-meta">
+                                Captured: {{ item.captured_at }}
+                            </span>
+                            <span class="record-meta">
+                                {{ item.file_count }} preserved file(s)
+                            </span>
+                        </div>
+                        <span class="card-link">Inspect →</span>
+                    </a>
+                {% endfor %}
+            </div>
+        </section>
+    {% else %}
+        <section class="panel empty-state">
+            <p>No snapshots have been captured for this application.</p>
+        </section>
+    {% endif %}
+</section>
+
+{% if snapshot %}
+<section class="section-block" id="snapshot-detail">
+    <div class="section-heading">
+        <div>
+            <h2>Snapshot inspection</h2>
+            <p class="muted">{{ snapshot.snapshot_id }}</p>
+        </div>
+    </div>
+
+    <section class="panel">
+        <dl class="details-grid">
+            <div>
+                <dt>Captured</dt>
+                <dd>{{ snapshot.captured_at }}</dd>
+            </div>
+            <div>
+                <dt>Preserved files</dt>
+                <dd>{{ snapshot.file_count }}</dd>
+            </div>
+            <div>
+                <dt>ResumeForge version</dt>
+                <dd>{{ snapshot.environment.resumeforge_version or "Not recorded" }}</dd>
+            </div>
+            <div>
+                <dt>Python version</dt>
+                <dd>{{ snapshot.environment.python_version or "Not recorded" }}</dd>
+            </div>
+        </dl>
+
+        {% if snapshot.note %}
+            <p><strong>Snapshot note:</strong> {{ snapshot.note }}</p>
+        {% endif %}
+
+        {% if snapshot.selected_record_ids %}
+            <p>
+                <strong>Selected career records:</strong>
+                {{ snapshot.selected_record_ids|join(", ") }}
+            </p>
+        {% endif %}
+
+        <h3>Preserved files</h3>
+        {% if snapshot.files %}
+            <ul>
+                {% for file in snapshot.files %}
+                    <li>
+                        <code>{{ file.path }}</code>
+                        <span class="record-meta">
+                            {{ file.size_bytes }} bytes
+                            · SHA-256 {{ file.sha256 }}
+                        </span>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p>No file entries are listed in this snapshot.</p>
+        {% endif %}
+
+        {% if snapshot.generated_files %}
+            <h3>Generated documents</h3>
+            <ul>
+                {% for file in snapshot.generated_files %}
+                    <li>
+                        {{ file.path or file.filename or "Generated file" }}
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </section>
+</section>
+{% endif %}
+
+<section class="section-block">
+    <div class="section-heading">
+        <div>
+            <h2>Integrity verification</h2>
+            <p class="muted">
+                Verify the event hash chain and all stored snapshot contents.
+            </p>
+        </div>
+    </div>
+
+    <section class="panel">
+        <form
+            method="post"
+            action="/applications/{{ application.application_id }}/verify"
+        >
+            <button class="button button-primary" type="submit">
+                Verify application history
+            </button>
+        </form>
+
+        {% if verification %}
+            {% if verification.ok %}
+                <div class="notice notice-success" role="status">
+                    <strong>Integrity verification passed.</strong>
+                    No event or snapshot integrity issues were found.
+                </div>
+            {% else %}
+                <div class="notice notice-error" role="alert">
+                    <strong>Integrity verification found issues.</strong>
+                    Do not treat this history as verified.
+                </div>
+            {% endif %}
+
+            <dl class="details-grid">
+                <div>
+                    <dt>Events checked</dt>
+                    <dd>{{ verification.event_count }}</dd>
+                </div>
+                <div>
+                    <dt>Snapshots recorded</dt>
+                    <dd>{{ verification.snapshot_count }}</dd>
+                </div>
+                <div>
+                    <dt>Snapshots verified</dt>
+                    <dd>{{ verification.verified_snapshot_count }}</dd>
+                </div>
+            </dl>
+
+            {% if verification.issues %}
+                <h3>Verification findings</h3>
+                <ul>
+                    {% for issue in verification.issues %}
+                        <li>{{ issue }}</li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+        {% endif %}
+    </section>
+</section>
+
+<div class="form-actions section-block">
+    <a class="button button-secondary" href="/applications/">
+        Back to Application Tracker
+    </a>
+</div>
+{% endblock %}

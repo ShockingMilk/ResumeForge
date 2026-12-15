@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+
+{% block title %}Application Tracker · ResumeForge{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <p class="eyebrow">APPLICATION MANAGEMENT</p>
+    <h1>Application Tracker</h1>
+    <p class="lead">
+        Track job applications, record important milestones, and preserve
+        verifiable application history.
+    </p>
+</section>
+
+{% if error %}
+    <div class="notice notice-error" role="alert">{{ error }}</div>
+{% endif %}
+
+{% if success %}
+    <div class="notice notice-success" role="status">{{ success }}</div>
+{% endif %}
+
+<section class="section-block">
+    <div class="section-heading">
+        <div>
+            <h2>Your applications</h2>
+            <p class="muted">{{ applications|length }} tracked application(s)</p>
+        </div>
+    </div>
+
+    {% if applications %}
+        <section class="panel">
+            <div class="record-list">
+                {% for application in applications|reverse %}
+                    <a
+                        class="record-row"
+                        href="/applications/{{ application.application_id }}"
+                    >
+                        <div>
+                            <strong>
+                                {{ application.title or "Untitled position" }}
+                            </strong>
+                            <span class="record-meta">
+                                {{ application.company or "Company not specified" }}
+                                · {{ application.application_id }}
+                            </span>
+                            <span class="record-meta">
+                                Job ID: {{ application.job_id }}
+                                · Updated: {{ application.updated_at }}
+                            </span>
+                        </div>
+                        <span class="status">
+                            {{ application.status|replace("_", " ")|title }}
+                        </span>
+                    </a>
+                {% endfor %}
+            </div>
+        </section>
+    {% else %}
+        <section class="panel empty-state">
+            <h3>No applications are being tracked yet</h3>
+            <p>
+                Create an application from one of your imported job postings
+                to begin recording its progress.
+            </p>
+        </section>
+    {% endif %}
+</section>
+
+<section class="section-block">
+    <div class="section-heading">
+        <div>
+            <h2>Start tracking a job</h2>
+            <p class="muted">
+                Select an imported posting to create its application record.
+            </p>
+        </div>
+    </div>
+
+    {% if postings %}
+        <section class="panel">
+            <div class="record-list">
+                {% for posting in postings %}
+                    <div class="record-row">
+                        <div>
+                            <strong>{{ posting.title }}</strong>
+                            <span class="record-meta">
+                                {{ posting.company or "Company not specified" }}
+                                {% if posting.location %} · {{ posting.location }}{% endif %}
+                            </span>
+                            <span class="record-meta">
+                                {{ posting.job_id }}
+                            </span>
+                        </div>
+
+                        {% set existing = applications
+                            |selectattr("job_id", "equalto", posting.job_id)
+                            |first
+                        %}
+
+                        {% if existing %}
+                            <a
+                                class="button button-secondary"
+                                href="/applications/{{ existing.application_id }}"
+                            >
+                                Open application
+                            </a>
+                        {% else %}
+                            <form method="post" action="/applications/create">
+                                <input
+                                    type="hidden"
+                                    name="job_id"
+                                    value="{{ posting.job_id }}"
+                                >
+                                <button class="button button-primary" type="submit">
+                                    Start tracking
+                                </button>
+                            </form>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+        </section>
+    {% else %}
+        <section class="panel empty-state">
+            <h3>No imported job postings available</h3>
+            <p>
+                Import a job posting before creating an application record.
+            </p>
+            <a class="button button-primary" href="/jobs/import">
+                Import a job posting
+            </a>
+        </section>
+    {% endif %}
+</section>
+
+<section class="panel privacy-panel">
+    <h2>Application history and integrity</h2>
+    <p>
+        Application events are append-only and hash-linked. Snapshots preserve
+        copies of application inputs and generated outputs with SHA-256
+        fingerprints. Use the application detail page to inspect snapshots
+        and verify the history.
+    </p>
+</section>
+{% endblock %}

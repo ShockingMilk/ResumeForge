@@ -419,6 +419,7 @@
                                     type="checkbox"
                                     name="acknowledge_archived_{{ item.requirement_id }}"
                                     value="true"
+                                    data-archive-acknowledgment
                                     {% if item.acknowledged %}checked{% endif %}>
                                 I acknowledge that this requirement was removed
                                 from the current job source.
@@ -437,10 +438,14 @@
 
             <label class="checkbox-label">
                 <input type="checkbox"
-                       name="mark_priorities_reviewed"
-                       value="true"
-                       {% if priority_source_current is not sameas true
-                           or unacknowledged_archive_count > 0 %}disabled{% endif %}>
+                    name="mark_priorities_reviewed"
+                    value="true"
+                    data-priority-review-checkbox
+                    data-priority-source-current="{{
+                        'true' if priority_source_current is sameas true else 'false'
+                    }}"
+                    {% if priority_source_current is not sameas true
+                        or unacknowledged_archive_count > 0 %}disabled{% endif %}>
                 I have reviewed every current requirement and its priority,
                 and acknowledged every archived requirement.
             </label>
@@ -458,6 +463,55 @@
                 </button>
             </div>
         </form>
+        <script>
+            (() => {
+                "use strict";
+
+                const priorityForm = document.querySelector(
+                    'form[action$="/priorities/update"]'
+                );
+
+                if (!priorityForm) {
+                    return;
+                }
+
+                const reviewCheckbox = priorityForm.querySelector(
+                    "[data-priority-review-checkbox]"
+                );
+
+                if (!reviewCheckbox) {
+                    return;
+                }
+
+                const sourceIsCurrent =
+                    reviewCheckbox.dataset.prioritySourceCurrent === "true";
+
+                const archiveCheckboxes = Array.from(
+                    priorityForm.querySelectorAll(
+                        "[data-archive-acknowledgment]"
+                    )
+                );
+
+                function updateReviewAvailability() {
+                    const allArchivesAcknowledged = archiveCheckboxes.every(
+                        (checkbox) => checkbox.checked
+                    );
+
+                    reviewCheckbox.disabled =
+                        !sourceIsCurrent || !allArchivesAcknowledged;
+                }
+
+                archiveCheckboxes.forEach((checkbox) => {
+                    checkbox.addEventListener(
+                        "change",
+                        updateReviewAvailability
+                    );
+                });
+
+                // Establish the correct initial state as well.
+                updateReviewAvailability();
+            })();
+        </script>
     {% endif %}
 </section>
 
@@ -522,7 +576,7 @@
 
         <form class="panel form-panel" method="post"
               action="/resumes/{{ job_id }}/tailoring/update">
-            {% for item in tailoring_plan.items %}
+            {% for item in tailoring_plan["items"] %}
                 <article class="panel requirement-card">
                     <div class="section-heading">
                         <strong>{{ item.item_id }}</strong>

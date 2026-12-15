@@ -1,5 +1,6 @@
 """Tests for the Resume Studio web interface."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -89,6 +90,57 @@ def prepare_approved_job_sources(
         follow_redirects=False,
     )
     assert review_response.status_code == 303
+
+
+def create_priority_plan_with_archive(
+    client: TestClient,
+    root: Path,
+    job_id: str,
+    *,
+    acknowledged: bool,
+) -> dict:
+    """Create a current priority plan containing one archived requirement."""
+    prepare_approved_job_sources(client, root, job_id)
+
+    response = client.post(
+        f"/resumes/{job_id}/priorities/create",
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+
+    priority_path = root / "job-postings" / "priorities" / f"{job_id}.yaml"
+    plan = yaml.safe_load(priority_path.read_text(encoding="utf-8"))
+
+    plan["archived_requirements"] = [
+        {
+            "requirement_id": "REQ-ARCHIVED-999",
+            "text": "Maintain a legacy infrastructure platform.",
+            "classification": "required",
+            "priority": "medium",
+            "priority_notes": "",
+            "acknowledged": acknowledged,
+            "archived_at": "2026-12-14T12:00:00+00:00",
+            "archive_reason": "removed_from_current_source",
+        }
+    ]
+
+    priority_path.write_text(
+        yaml.safe_dump(plan, sort_keys=False),
+        encoding="utf-8",
+    )
+
+    return plan
+
+
+def get_priority_review_checkbox(response_text: str) -> str:
+    """Extract the main priority-review checkbox markup."""
+    match = re.search(
+        r'<input\b(?=[^>]*\bname="mark_priorities_reviewed")[^>]*>',
+        response_text,
+    )
+
+    assert match is not None
+    return match.group(0)
 
 
 def test_resume_studio_index_loads_without_jobs(tmp_path: Path) -> None:
@@ -426,3 +478,135 @@ def test_priority_review_completion_displays_confirmation(
 
     assert stored["review_status"] == "reviewed"
     assert all(item["priority_review_status"] == "reviewed" for item in stored["requirements"])
+
+
+def test_archive_acknowledgment_enables_priority_review(
+    tmp_path: Path,
+) -> None:
+    client = make_client(tmp_path)
+    job_id = import_job(client)
+
+    create_priority_plan_with_archive(
+        client,
+        tmp_path,
+        job_id,
+        acknowledged=False,
+    )
+
+    initial = client.get(f"/resumes/{job_id}")
+
+    assert initial.status_code == 200
+
+    checkbox = get_priority_review_checkbox(initial.text)
+
+    assert 'data-priority-source-current="true"' in checkbox
+    assert "disabled" in checkbox
+    assert "data-archive-acknowledgment" in initial.text
+
+    # Acknowledge the archived requirement without marking the
+    # current requirements reviewed yet.
+    save_response = client.post(
+        f"/resumes/{job_id}/priorities/update",
+        data={
+            "acknowledge_archived_REQ-ARCHIVED-999": "on",
+        },
+        follow_redirects=False,
+    )
+
+    assert save_response.status_code == 303
+
+    refreshed = client.get(f"/resumes/{job_id}")
+
+    assert refreshed.status_code == 200
+
+    checkbox = get_priority_review_checkbox(refreshed.text)
+
+    assert 'data-priority-source-current="true"' in checkbox
+    assert "disabled" not in checkbox
+
+    plan_path = tmp_path / "job-postings" / "priorities" / f"{job_id}.yaml"
+    stored = yaml.safe_load(plan_path.read_text(encoding="utf-8"))
+
+    assert stored["archived_requirements"][0]["acknowledged"] is True
+    assert stored["review_status"] == "needs_user_review"
+
+    # The client-side listener is present to handle the same transition
+    # immediately, without requiring a page reload.
+    assert "updateReviewAvailability" in refreshed.text
+    assert "addEventListener(" in refreshed.text
+
+
+def test_stale_priority_source_keeps_review_checkbox_disabled(
+    tmp_path: Path,
+) -> None:
+    client = make_client(tmp_path)
+    job_id = import_job(client)
+
+    create_priority_plan_with_archive(
+        client,
+        tmp_path,
+        job_id,
+        acknowledged=True,
+    )
+
+    priority_path = tmp_path / "job-postings" / "priorities" / f"{job_id}.yaml"
+    plan = yaml.safe_load(priority_path.read_text(encoding="utf-8"))
+
+    # Simulate a plan whose approved-source fingerprint no longer matches.
+    plan["source_match_report_fingerprint"] = "stale-test-fingerprint"
+
+    priority_path.write_text(
+        yaml.safe_dump(plan, sort_keys=False),
+        encoding="utf-8",
+    )
+
+    response = client.get(f"/resumes/{job_id}")
+
+    assert response.status_code == 200
+
+    checkbox = get_priority_review_checkbox(response.text)
+
+    assert 'data-priority-source-current="false"' in checkbox
+    assert "disabled" in checkbox
+
+    assert "Priority plan is out of date." in response.text
+
+
+def test_priority_review_rejects_unacknowledged_archive_submission(
+    tmp_path: Path,
+) -> None:
+    client = make_client(tmp_path)
+    job_id = import_job(client)
+
+    plan = create_priority_plan_with_archive(
+        client,
+        tmp_path,
+        job_id,
+        acknowledged=False,
+    )
+
+    form_data = {
+        "mark_priorities_reviewed": "on",
+    }
+
+    for item in plan["requirements"]:
+        requirement_id = item["requirement_id"]
+        form_data[f"priority_{requirement_id}"] = item["priority"]
+        form_data[f"priority_notes_{requirement_id}"] = ""
+
+    # Deliberately omit the archive acknowledgment, simulating
+    # a client that submits the form without following the UI rules.
+    response = client.post(
+        f"/resumes/{job_id}/priorities/update",
+        data=form_data,
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 400
+    assert "Acknowledge every archived requirement" in response.text
+
+    priority_path = tmp_path / "job-postings" / "priorities" / f"{job_id}.yaml"
+    stored = yaml.safe_load(priority_path.read_text(encoding="utf-8"))
+
+    assert stored["review_status"] == "needs_user_review"
+    assert stored["archived_requirements"][0]["acknowledged"] is False

@@ -1,5 +1,6 @@
 """Resume Studio services shared by application interfaces."""
 
+import hashlib
 from copy import deepcopy
 from datetime import UTC, datetime
 from pathlib import Path
@@ -49,6 +50,56 @@ def _priority_path(root: Path, job_id: str) -> Path:
 def _tailoring_path(root: Path, job_id: str) -> Path:
     """Return the job-specific tailoring-plan path."""
     return root / "job-postings" / "tailoring" / f"{job_id}.yaml"
+
+
+def _tailoring_source_state(
+    root: Path,
+    job_id: str,
+    plan: dict[str, Any],
+) -> tuple[bool, list[dict[str, str]]]:
+    """Compare a tailoring plan's recorded source hashes with current files."""
+    sources = plan.get("sources")
+    source_definitions = (
+        (
+            "Career selection",
+            "selection_sha256",
+            _selection_path(root, job_id),
+        ),
+        (
+            "Matching report",
+            "match_report_sha256",
+            root / "job-postings" / "matches" / f"{job_id}.yaml",
+        ),
+        (
+            "Requirement priority plan",
+            "priority_plan_sha256",
+            _priority_path(root, job_id),
+        ),
+    )
+
+    changes: list[dict[str, str]] = []
+
+    for label, hash_field, source_path in source_definitions:
+        recorded_hash = sources.get(hash_field) if isinstance(sources, dict) else None
+
+        try:
+            current_hash = (
+                hashlib.sha256(source_path.read_bytes()).hexdigest()
+                if source_path.is_file()
+                else None
+            )
+        except OSError:
+            current_hash = None
+
+        if not isinstance(recorded_hash, str) or current_hash != recorded_hash:
+            changes.append(
+                {
+                    "label": label,
+                    "path": str(source_path.relative_to(root)),
+                }
+            )
+
+    return not changes, changes
 
 
 def _utc_timestamp() -> str:
@@ -794,15 +845,99 @@ def get_resume_tailoring_plan(
     root: str | Path,
     job_id: str,
 ) -> dict[str, Any]:
-    """Load a job's user-editable tailoring plan."""
+    """Load a tailoring plan and report its source freshness and timestamps."""
     project_root = require_initialized_workspace(root)
     validated_id = validate_job_id(job_id)
+    plan_path = _tailoring_path(project_root, validated_id)
     plan = load_tailoring_plan(project_root, validated_id)
+
+    source_current, source_changes = _tailoring_source_state(
+        project_root,
+        validated_id,
+        plan,
+    )
+
+    try:
+        modified_at = datetime.fromtimestamp(
+            plan_path.stat().st_mtime,
+            tz=UTC,
+        ).isoformat()
+    except OSError:
+        modified_at = None
 
     return {
         "job_id": validated_id,
-        "plan_path": _tailoring_path(project_root, validated_id),
+        "plan_path": plan_path,
         "plan": plan,
+        "source_current": source_current,
+        "source_changes": source_changes,
+        "created_at": plan.get("created_at"),
+        "modified_at": modified_at,
+    }
+
+
+def regenerate_resume_tailoring_draft(
+    root: str | Path,
+    job_id: str,
+) -> dict[str, Any]:
+    """Archive a stale tailoring plan and replace it with a fresh draft.
+
+    The existing file is copied byte-for-byte into the archive before the
+    replacement is attempted. The core tailoring writer uses a temporary
+    file and atomic replacement, so a failed generation does not destroy
+    the original plan.
+    """
+    project_root = require_initialized_workspace(root)
+    validated_id = validate_job_id(job_id)
+    plan_path = _tailoring_path(project_root, validated_id)
+
+    if not plan_path.is_file():
+        raise ValueError(f"Tailoring plan not found: {plan_path}")
+
+    existing_plan = load_tailoring_plan(project_root, validated_id)
+    source_current, source_changes = _tailoring_source_state(
+        project_root,
+        validated_id,
+        existing_plan,
+    )
+
+    if source_current:
+        raise ValueError(
+            "The existing tailoring draft already matches its current sources. "
+            "Regeneration is only available for stale drafts."
+        )
+
+    # Do not archive or replace the draft unless the current priority plan
+    # is itself approved for use in tailoring.
+    _require_current_priority_plan(project_root, validated_id)
+
+    archive_directory = project_root / "job-postings" / "tailoring" / "archive" / validated_id
+    archive_directory.mkdir(parents=True, exist_ok=True)
+
+    archive_timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    archive_path = archive_directory / f"{validated_id}-{archive_timestamp}.yaml"
+
+    original_bytes = plan_path.read_bytes()
+
+    try:
+        with archive_path.open("xb") as archive_file:
+            archive_file.write(original_bytes)
+    except OSError:
+        archive_path.unlink(missing_ok=True)
+        raise
+
+    # This operation rechecks selection approval and source validity, then
+    # builds a completely new plan with review and approval reset.
+    result = create_resume_tailoring_draft(
+        project_root,
+        validated_id,
+        overwrite=True,
+    )
+
+    return {
+        **result,
+        "archive_path": archive_path,
+        "replaced_sources": source_changes,
     }
 
 
